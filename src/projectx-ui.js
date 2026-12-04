@@ -74,6 +74,30 @@ export function patchEslintConfig(content) {
     return patched
 }
 
+/**
+ * De Tailwind-versie van ProjectX UI bevat klassen als `[&a]:cursor-pointer` ("als dit element een <a> is"). Tailwind
+ * maakt daar `:is(.klasse)a` van: ongeldige CSS, waardoor `npm run dev` faalt met "Parsing CSS source code failed"
+ * (`next build` slikt het wel). De juiste schrijfwijze is `[a&]:cursor-pointer` → `a.klasse`. Dit zet ze recht.
+ * Te verwijderen zodra ProjectX UI het zelf goed doet.
+ */
+export const fixElementVariants = content => content.replace(/\[&([a-z][a-z0-9]*)(?=[\]:])/g, '[$1&')
+
+/** Past fixElementVariants toe op alle componenten; geeft de aangepaste bestanden terug. */
+export async function fixUiTailwind(root) {
+    const dir = path.join(root, uiConfig({ tailwind: true }).componentsDir)
+    const fixed = []
+    for (const name of await fs.readdir(dir, { recursive: true })) {
+        if (!/\.(tsx?|jsx?)$/.test(name)) continue
+        const file = path.join(dir, name)
+        const content = await fs.readFile(file, 'utf8')
+        const patched = fixElementVariants(content)
+        if (patched === content) continue
+        await fs.writeFile(file, patched)
+        fixed.push(name.replaceAll('\\', '/'))
+    }
+    return fixed
+}
+
 /** De stap: config schrijven, init en add --all met de CLI van de laatste release, CSS en ESLint koppelen. */
 export function uiStep({ root, tailwind, exec, fetch }) {
     return {
@@ -85,7 +109,10 @@ export function uiStep({ root, tailwind, exec, fetch }) {
             const cli = ['--yes', '--allow-remote=all', url]
             await exec('npx', [...cli, 'init', '--yes'], { cwd: root })
             await exec('npx', [...cli, 'add', '--all', '--yes'], { cwd: root })
-            if (tailwind) await exec('npm', ['install', 'tailwind-merge@latest'], { cwd: root })
+            if (tailwind) {
+                await exec('npm', ['install', 'tailwind-merge@latest'], { cwd: root })
+                await fixUiTailwind(root)
+            }
             const css = path.join(root, 'src/app/globals.css')
             await fs.writeFile(css, patchGlobalsCss(await fs.readFile(css, 'utf8'), { tailwind }))
             const eslint = path.join(root, 'eslint.config.mjs')
