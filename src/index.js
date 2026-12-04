@@ -9,15 +9,24 @@ export const { version } = JSON.parse(readFileSync(new URL('../package.json', im
 const choicesOf = registry =>
     Object.values(registry).map(item => ({ name: item.label, value: item.id, description: item.description }))
 
+/** Voert de stappen na elkaar uit en toont welke bezig is. (Een voortgangsbalk komt later.) */
+export async function runSteps(steps, { log = console.log } = {}) {
+    for (const [index, step] of steps.entries()) {
+        log(pc.dim(`[${index + 1}/${steps.length}] `) + step.title + pc.dim(' ...'))
+        await step.run()
+    }
+}
+
 /**
- * De wizard: stelt de vragen op volgorde. Eerst welke frontend, dan de eigen vragen van die frontend (ask()).
- * De installatie zelf komt in een volgende stap.
- * Alles is injecteerbaar (prompts, register, log) zodat de tests hem zonder toetsenbord kunnen draaien.
+ * De wizard. Eerst alle vragen (welke frontend, dan de eigen vragen van die frontend), daarna alle stappen in één keer.
+ * Alles is injecteerbaar (prompts, register, execute, log) zodat de tests hem zonder toetsenbord en zonder echte
+ * installatie kunnen draaien.
  */
 export async function main({
     projectDir = process.cwd(),
     prompts = { select },
     registry = frontends,
+    execute = steps => runSteps(steps, { log }),
     log = console.log
 } = {}) {
     log(pc.bold('\nProjectX CLI') + pc.dim(` v${version}`))
@@ -30,8 +39,15 @@ export async function main({
     const frontend = registry[frontendChoice]
     const answers = (await frontend.ask?.({ projectDir, prompts })) ?? {}
 
-    log(`\n${pc.green('✔')} Frontend: ${pc.bold(frontend.label)} ${pc.dim(`(komt in ./${frontend.dir})`)}`)
+    log('')
+    await execute(frontend.steps?.({ projectDir, answers }) ?? [])
+
+    log(`\n${pc.green('✔')} ${frontend.label} geïnstalleerd in ${pc.bold('./' + frontend.dir)}`)
     for (const line of frontend.summary?.(answers) ?? []) log(`${pc.green('✔')} ${line}`)
-    log(pc.dim('De installatie zelf volgt in de volgende stap.\n'))
+    if (frontend.next?.length) {
+        log(pc.dim('\nStarten:'))
+        for (const line of frontend.next) log(pc.dim('  ' + line))
+    }
+    log('')
     return { frontend, answers }
 }

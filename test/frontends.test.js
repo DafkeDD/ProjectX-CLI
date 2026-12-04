@@ -21,7 +21,7 @@ const STYLING = 'Plain CSS of Tailwind?'
 
 test('de eerste vraag is welke frontend, met alleen Next.js', async () => {
     const prompts = fakePrompts({ [FRONTEND]: 'nextjs', [STYLING]: 'tailwind' })
-    await main({ projectDir: 'X:/test', prompts, log: () => {} })
+    await main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: () => {} })
     assert.equal(prompts.asked[0].message, FRONTEND)
     assert.deepEqual(
         prompts.asked[0].choices.map(choice => choice.value),
@@ -31,7 +31,7 @@ test('de eerste vraag is welke frontend, met alleen Next.js', async () => {
 
 test('na de frontend komt de vraag plain CSS of Tailwind', async () => {
     const prompts = fakePrompts({ [FRONTEND]: 'nextjs', [STYLING]: 'css' })
-    await main({ projectDir: 'X:/test', prompts, log: () => {} })
+    await main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: () => {} })
     assert.equal(prompts.asked.length, 2)
     assert.equal(prompts.asked[1].message, STYLING)
     assert.deepEqual(
@@ -48,7 +48,7 @@ test('de keuzes worden teruggegeven en gemeld', async () => {
     ]) {
         const lines = []
         const result = await main({
-            projectDir: 'X:/test',
+            projectDir: 'X:/test', execute: async () => {},
             prompts: fakePrompts({ [FRONTEND]: 'nextjs', [STYLING]: styling }),
             log: line => lines.push(line)
         })

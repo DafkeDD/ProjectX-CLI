@@ -1,0 +1,100 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { createArgs, nextjs, tailwindPackages } from '../src/frontends/nextjs.js'
+import { quote } from '../src/runner.js'
+
+test('create-next-app@latest in ./frontend, met Tailwind of zonder', () => {
+    const tailwind = createArgs({ styling: 'tailwind' })
+    assert.ok(tailwind.includes('create-next-app@latest'))
+    assert.equal(tailwind[tailwind.indexOf('create-next-app@latest') + 1], 'frontend')
+    assert.ok(tailwind.includes('--tailwind') && !tailwind.includes('--no-tailwind'))
+
+    const css = createArgs({ styling: 'css' })
+    assert.ok(css.includes('--no-tailwind') && !css.includes('--tailwind'))
+})
+
+test('alle keuzes staan expliciet vast (opgeslagen voorkeuren tellen niet mee)', () => {
+    for (const flag of ['--ts', '--app', '--src-dir', '--eslint', '--use-npm', '--disable-git', '--no-agent-feedback'])
+        assert.ok(createArgs({ styling: 'css' }).includes(flag), flag)
+})
+
+test('de stap roept npx create-next-app aan in de projectmap', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'projectx-'))
+    try {
+        const calls = []
+        const steps = nextjs.steps({
+            projectDir: dir,
+            answers: { styling: 'css' },
+            exec: async (cmd, args, options) => calls.push({ cmd, args, options })
+        })
+        assert.equal(steps.length, 1)
+        await steps[0].run()
+        assert.equal(calls[0].cmd, 'npx')
+        assert.deepEqual(calls[0].args, createArgs({ styling: 'css' }))
+        assert.equal(calls[0].options.cwd, dir)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'projectx-'))
+    try {
+        const calls = []
+        const exec = async (cmd, args, options) => {
+            calls.push({ cmd, args, options })
+            // doet alsof create-next-app de frontend maakte
+            if (cmd === 'npx') {
+                mkdirSync(path.join(dir, 'frontend'))
+                writeFileSync(
+                    path.join(dir, 'frontend', 'package.json'),
+                    JSON.stringify({
+                        dependencies: { next: '16.5.0', '@tailwindcss/turbopack': '4.3.3' },
+                        devDependencies: { tailwindcss: '4.3.3', typescript: '^5' }
+                    })
+                )
+            }
+        }
+        const steps = nextjs.steps({ projectDir: dir, answers: { styling: 'tailwind' }, exec })
+        assert.equal(steps.length, 2)
+        for (const step of steps) await step.run()
+        assert.equal(calls[1].cmd, 'npm')
+        assert.deepEqual(calls[1].args, ['install', '@tailwindcss/turbopack@latest', 'tailwindcss@latest'])
+        assert.equal(calls[1].options.cwd, path.join(dir, 'frontend'))
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('een bestaande ./frontend wordt nooit overschreven', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'projectx-'))
+    try {
+        mkdirSync(path.join(dir, 'frontend'))
+        let called = false
+        const [step] = nextjs.steps({ projectDir: dir, answers: { styling: 'css' }, exec: async () => (called = true) })
+        await assert.rejects(step.run(), /bestaat al/)
+        assert.equal(called, false)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('tailwindPackages vindt tailwindcss en @tailwindcss/*, niets anders', () => {
+    assert.deepEqual(
+        tailwindPackages({
+            dependencies: { next: '1', '@tailwindcss/postcss': '4' },
+            devDependencies: { tailwindcss: '4', 'tailwind-merge': '3' }
+        }),
+        ['@tailwindcss/postcss', 'tailwindcss']
+    )
+    assert.deepEqual(tailwindPackages({}), [])
+})
+
+test('quote laat gewone argumenten met rust en zet de rest tussen aanhalingstekens', () => {
+    assert.equal(quote('@/*'), '@/*')
+    assert.equal(quote('create-next-app@latest'), 'create-next-app@latest')
+    assert.equal(quote('C:\\Mijn map'), '"C:\\Mijn map"')
+})
