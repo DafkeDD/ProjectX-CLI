@@ -52,8 +52,8 @@ van de map waarin je hem start; een bestaande `./frontend` wordt nooit overschre
 
 Altijd, zonder te vragen:
 
-- **Een startpagina**: één kaart in het midden van het scherm met de titel, de taal, licht/donker en twee knoppen, in
-  de gekozen stijl.
+- **Een startpagina**: één kaart in het midden van het scherm met de titel, de taal, de stijl, licht/donker en twee knoppen, in
+  de gekozen stijl. De stijl kies je ook achteraf op de pagina zelf (de keuze wordt onthouden).
 - **Licht en donker**: standaard volgens het systeem; de knop op de startpagina wisselt en onthoudt de keuze (dezelfde
   sleutel als ProjectX UI). Met ProjectX UI via de `ThemeProvider` van de UI, anders met eigen CSS-variabelen.
 - **Vier talen**: EN, NL, FR, DE (standaard NL), met een taalkeuze op de pagina. Next.js via `next-intl` (teksten in
@@ -61,7 +61,7 @@ Altijd, zonder te vragen:
 - **Prettier** met de vaste instellingen (4 spaties, enkele quotes, geen puntkomma's, 120 tekens; met Tailwind de
   plugin die de classes sorteert). `npm run format` en `npm run format:check`.
 - **Playwright**: `npm run test:e2e` start de app en controleert elke taal op desktop en gsm (juiste titel, geen fouten
-  in de console, niets breder dan het scherm, de taalkeuze en de knop licht/donker werken). Screenshots in `e2e/screenshots/`; wijkt de pagina
+  in de console, niets breder dan het scherm, de taalkeuze, de stijlkeuze en de knop licht/donker werken). Screenshots in `e2e/screenshots/`; wijkt de pagina
   af van de vorige keer, dan faalt de test (`npm run test:e2e:update` na een bewuste wijziging). De CLI draait die test
   als laatste stap zelf.
 
