@@ -11,7 +11,7 @@ GitHub.
 ### Zonder installeren (aanbevolen)
 
 ```
-npx --allow-git=all github:DafkeDD/D-ProjectX-CLI
+npx --allow-git=all github:DafkeDD/ProjectX-CLI
 ```
 
 > **npm 12 of nieuwer** blokkeert pakketten via git standaard (fout `EALLOWGIT`), daarom `--allow-git=all`. Permanent
@@ -20,7 +20,7 @@ npx --allow-git=all github:DafkeDD/D-ProjectX-CLI
 ### Eén keer installeren (commando `projectx`)
 
 ```
-npm install -g --allow-git=all github:DafkeDD/D-ProjectX-CLI
+npm install -g --allow-git=all github:DafkeDD/ProjectX-CLI
 ```
 
 Daarna in elke map: `projectx`. Bijwerken = hetzelfde commando opnieuw.
@@ -29,9 +29,9 @@ Daarna in elke map: `projectx`. Bijwerken = hetzelfde commando opnieuw.
 
 | Wat                           | Commando                                                   |
 | ----------------------------- | ---------------------------------------------------------- |
-| Ontwikkelversie (`developer`) | `npx --allow-git=all github:DafkeDD/D-ProjectX-CLI`        |
-| Laatste release (`main`)      | `npx --allow-git=all github:DafkeDD/D-ProjectX-CLI#main`   |
-| Vaste versie                  | `npx --allow-git=all github:DafkeDD/D-ProjectX-CLI#v0.1.0` |
+| Ontwikkelversie (`developer`) | `npx --allow-git=all github:DafkeDD/ProjectX-CLI`          |
+| Laatste release (`main`)      | `npx --allow-git=all github:DafkeDD/ProjectX-CLI#main`     |
+| Vaste versie                  | `npx --allow-git=all github:DafkeDD/ProjectX-CLI#v0.1.0`   |
 
 ## Commando's
 
@@ -41,7 +41,7 @@ Daarna in elke map: `projectx`. Bijwerken = hetzelfde commando opnieuw.
 | `projectx --version` (`-v`) | Toont de versie       |
 | `projectx --help` (`-h`)    | Toont de hulp         |
 
-Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:DafkeDD/D-ProjectX-CLI --version`.
+Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:DafkeDD/ProjectX-CLI --version`.
 
 ## Structuur
 
@@ -67,8 +67,8 @@ test/                 # tests (node:test)
 ## Ontwikkelen
 
 ```
-git clone https://github.com/DafkeDD/D-ProjectX-CLI
-cd D-ProjectX-CLI
+git clone https://github.com/DafkeDD/ProjectX-CLI
+cd ProjectX-CLI
 npm install
 npm start      # de CLI vanuit de broncode
 npm test

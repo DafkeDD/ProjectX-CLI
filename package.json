@@ -16,7 +16,7 @@
     },
     "repository": {
         "type": "git",
-        "url": "git+https://github.com/DafkeDD/D-ProjectX-CLI.git"
+        "url": "git+https://github.com/DafkeDD/ProjectX-CLI.git"
     },
     "scripts": {
         "start": "node bin/cli.js",
