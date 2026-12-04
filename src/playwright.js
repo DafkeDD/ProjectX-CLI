@@ -7,7 +7,7 @@ import { LOCALES } from './frontends/nextjs-intl.js'
 /**
  * Playwright, altijd en zonder vraag: de app test zelf of alles er staat (in elke taal) en of het er goed uitziet.
  * - e2e/home.spec: per taal de juiste titel, geen fouten in de console, niets breder dan het scherm, de taalkeuze werkt,
- *   en de knop licht/donker (met een screenshot in donkere modus)
+ *   de stijlkeuze, en de knop licht/donker (met een screenshot in donkere modus)
  * - een screenshot per taal en schermgrootte in e2e/screenshots/ (ook bruikbaar voor de docs)
  * - toHaveScreenshot: vergelijkt met de vorige keer; de CLI maakt de eerste versie bij de installatie
  * Desktop en gsm (Pixel 7), allebei in Chromium.
@@ -61,10 +61,32 @@ async function expectNoOverflow(page${typescript ? ': Page' : ''}) {
 const switcherTest = title => `
 test('de taalkeuze wisselt de taal en onthoudt ze', async ({ page }) => {
     await page.goto('/')
-    await page.getByRole('combobox').selectOption('de')
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(${title})
+    // opnieuw proberen tot de pagina klaar is (JavaScript moet eerst laden)
+    await expect(async () => {
+        await page.getByTestId('language').selectOption('de')
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(${title}, { timeout: 2000 })
+    }).toPass()
     await page.reload()
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(${title})
+})
+`
+
+/** De stijlkeuze: kies een andere stijl, herlaad, nog altijd die stijl. */
+const paletteTest = `
+test('de stijlkeuze wisselt de kleuren en onthoudt ze', async ({ page }) => {
+    await page.goto('/')
+    const html = page.locator('html')
+    const next = (await html.getAttribute('data-palette')) === 'oceaan' ? 'roos' : 'oceaan'
+    const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'))
+    const before = await accent()
+    await expect(async () => {
+        await page.getByTestId('palette').selectOption(next)
+        await expect(html).toHaveAttribute('data-palette', next, { timeout: 1000 })
+    }).toPass()
+    expect(await accent(), 'de kleuren veranderen mee').not.toBe(before)
+    await page.reload()
+    await expect(html).toHaveAttribute('data-palette', next)
+    await expect(page.getByTestId('palette')).toHaveValue(next)
 })
 `
 
@@ -111,7 +133,7 @@ for (const locale of LOCALES) {
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.home.title')}${themeTest}`
+${switcherTest('MESSAGES.de.home.title')}${paletteTest}${themeTest}`
 
 /** De test van de HTML-site (JavaScript; de verwachte teksten staan erin, dezelfde als in js/i18n.js). */
 export const htmlSpec = messages => `import { expect, test } from '@playwright/test'
@@ -143,7 +165,7 @@ for (const locale of LOCALES) {
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.title')}${themeTest}`
+${switcherTest('MESSAGES.de.title')}${paletteTest}${themeTest}`
 
 /** Een kleine webserver zonder pakketten voor de HTML-site (Playwright heeft een http-adres nodig). */
 export const SERVE = `// Serveert deze map op http://localhost:${E2E_PORT} (voor Playwright). Geen pakketten nodig.
