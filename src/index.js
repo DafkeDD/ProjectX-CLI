@@ -1,14 +1,34 @@
 import { readFileSync } from 'node:fs'
 import pc from 'picocolors'
+import { select } from './prompts.js'
+import { frontends } from './frontends/index.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
+/** De keuzes van een menu uit een register (frontends, later ook backends ...). */
+const choicesOf = registry =>
+    Object.values(registry).map(item => ({ name: item.label, value: item.id, description: item.description }))
+
 /**
- * De wizard. In stap 1 toont hij alleen wie hij is en in welke map hij werkt; de menu's komen in stap 2.
- * Alles is injecteerbaar zodat de tests hem zonder echte vragen kunnen draaien.
+ * De wizard: stelt de vragen op volgorde. Nu alleen de frontend; de installatie zelf komt in een volgende stap.
+ * Alles is injecteerbaar (prompts, register, log) zodat de tests hem zonder toetsenbord kunnen draaien.
  */
-export async function main({ projectDir = process.cwd(), log = console.log } = {}) {
+export async function main({
+    projectDir = process.cwd(),
+    prompts = { select },
+    registry = frontends,
+    log = console.log
+} = {}) {
     log(pc.bold('\nProjectX CLI') + pc.dim(` v${version}`))
     log(pc.dim(`Projectmap: ${projectDir}\n`))
-    log("Nog niets te kiezen: de menu's komen in de volgende stap.\n")
+
+    const frontendChoice = await prompts.select({
+        message: 'Welke frontend wil je installeren?',
+        choices: choicesOf(registry)
+    })
+    const frontend = registry[frontendChoice]
+
+    log(`\n${pc.green('✔')} Frontend: ${pc.bold(frontend.label)} ${pc.dim(`(komt in ./${frontend.dir})`)}`)
+    log(pc.dim('De installatie zelf volgt in de volgende stap.\n'))
+    return { frontend }
 }

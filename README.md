@@ -45,9 +45,13 @@ Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:Daf
 
 ## Structuur
 
+De wizard vraagt nu als eerste welke frontend je wilt installeren (voorlopig alleen Next.js).
+
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
 src/index.js          # de wizard (vragen en verloop)
+src/prompts.js        # de vragen (laag rond @inquirer/prompts)
+src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend
 scripts/run-tests.mjs # draait alle tests in ./test
 test/                 # tests (node:test)
 ```
