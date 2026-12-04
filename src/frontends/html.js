@@ -3,6 +3,7 @@ import path from 'node:path'
 import { writeFiles } from '../files.js'
 import { prettierSteps } from '../prettier.js'
 import { run } from '../runner.js'
+import { I18N_JS } from './html-intl.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
 /**
@@ -20,19 +21,23 @@ const page = ({ tailwind }) => `<!doctype html>
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>ProjectX</title>
         <link rel="stylesheet" href="css/style.css" />
+        <!-- Eerst de talen (vult alle data-i18n in), dan je eigen code -->
+        <script src="js/i18n.js" defer></script>
         <script src="js/main.js" defer></script>
     </head>
     <body${tailwind ? ' class="min-h-screen bg-zinc-50 text-zinc-900 antialiased"' : ''}>
         <main${tailwind ? ' class="mx-auto max-w-2xl px-6 py-24"' : ''}>
-            <h1${tailwind ? ' class="text-4xl font-bold tracking-tight"' : ''}>ProjectX</h1>
-            <p${tailwind ? ' class="mt-4 text-lg text-zinc-600"' : ''}>
-                Je HTML-frontend staat klaar. Pas <code>index.html</code> aan om te beginnen.
-            </p>
-            <button id="hello" type="button"${
+            <h1 data-i18n="home.title"${tailwind ? ' class="text-4xl font-bold tracking-tight"' : ''}>Welkom bij ProjectX</h1>
+            <p data-i18n="home.intro"${tailwind ? ' class="mt-4 text-lg text-zinc-600"' : ''}></p>
+            <button id="hello" type="button" data-i18n="home.button"${
                 tailwind
                     ? ' class="mt-8 rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white hover:bg-zinc-700"'
                     : ''
             }>Klik mij</button>
+            <label${tailwind ? ' class="mt-8 flex items-center gap-3 text-sm"' : ' class="language"'}>
+                <span data-i18n="home.language">Taal</span>
+                <select id="language"${tailwind ? ' class="rounded-lg border border-zinc-300 bg-white px-3 py-2"' : ''}></select>
+            </label>
         </main>
     </body>
 </html>
@@ -83,11 +88,28 @@ button {
 button:hover {
     background: #3f3f46;
 }
+
+.language {
+    margin-top: 2rem;
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    font-size: 0.875rem;
+}
+
+select {
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #d4d4d8;
+    border-radius: 0.5rem;
+    background: #fff;
+    font: inherit;
+}
 `
 
-const JS = `// Je JavaScript. Wordt na het laden van de pagina uitgevoerd (defer in index.html).
+const JS = `// Je JavaScript. Wordt na het laden van de pagina uitgevoerd (defer in index.html), na js/i18n.js.
+// Teksten in de huidige taal: window.i18n.t('sleutel') (de sleutels staan in js/i18n.js).
 document.getElementById('hello')?.addEventListener('click', () => {
-    alert('Hallo vanuit ProjectX!')
+    alert(window.i18n.t('home.hello'))
 })
 `
 
@@ -117,6 +139,7 @@ export function files({ styling }) {
     return {
         'index.html': page({ tailwind }),
         'js/main.js': JS,
+        'js/i18n.js': I18N_JS,
         'package.json': packageJson({ tailwind }),
         '.gitignore': 'node_modules\n',
         ...(tailwind ? { 'src/input.css': '@import "tailwindcss";\n' } : { 'css/style.css': CSS })

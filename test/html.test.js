@@ -9,11 +9,18 @@ const temp = () => mkdtempSync(path.join(tmpdir(), 'projectx-html-'))
 
 test('plain CSS: index.html, css/style.css, js/main.js en een package.json zonder pakketten', () => {
     const all = files({ styling: 'css' })
-    assert.deepEqual(Object.keys(all).sort(), ['.gitignore', 'css/style.css', 'index.html', 'js/main.js', 'package.json'])
+    assert.deepEqual(Object.keys(all).sort(), [
+        '.gitignore',
+        'css/style.css',
+        'index.html',
+        'js/i18n.js',
+        'js/main.js',
+        'package.json'
+    ])
     assert.deepEqual(JSON.parse(all['package.json']).scripts, {})
     assert.match(all['index.html'], /href="css\/style.css"/)
     assert.match(all['index.html'], /src="js\/main.js"/)
-    assert.doesNotMatch(all['index.html'], /class=/)
+    assert.doesNotMatch(all['index.html'], /bg-zinc|text-lg/, 'geen Tailwind-classes zonder Tailwind')
 })
 
 test('Tailwind: src/input.css en de scripts van de Tailwind CLI', () => {
@@ -37,7 +44,7 @@ test('plain CSS: schrijft de bestanden, daarna alleen Prettier (zonder Tailwind-
         })
         for (const step of steps) await step.run()
         assert.deepEqual(calls, ['npm install --save-dev prettier@latest', 'npm run format'])
-        for (const rel of ['index.html', 'css/style.css', 'js/main.js', '.prettierrc', '.prettierignore'])
+        for (const rel of ['index.html', 'css/style.css', 'js/main.js', 'js/i18n.js', '.prettierrc', '.prettierignore'])
             assert.ok(existsSync(path.join(dir, 'frontend', rel)), rel)
         const prettierrc = JSON.parse(readFileSync(path.join(dir, 'frontend', '.prettierrc'), 'utf8'))
         assert.equal(prettierrc.plugins, undefined)
