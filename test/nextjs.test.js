@@ -38,7 +38,7 @@ test('de stap roept npx create-next-app aan in de projectmap', async () => {
                 'Playwright installeren (tests + Chromium)',
                 'Prettier installeren en instellen',
                 'Alles formatteren met Prettier',
-                'Controle: npm run dev start zonder fouten',
+                'Controle: npm run dev zonder fouten (ook in de browser)',
                 'Zelftest: elke taal, desktop en gsm, met screenshots'
             ]
         )

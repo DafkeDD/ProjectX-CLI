@@ -53,3 +53,22 @@ test('antwoordt de server nooit: de stap faalt na de wachttijd', async () => {
     )
     assert.equal(server.stopped, true)
 })
+
+test('in de browser: fouten in de console laten de stap falen, en de server stopt weer', async () => {
+    const server = fakeServer()
+    const visited = []
+    const browse = async ({ root, url }) => {
+        visited.push({ root, url })
+        return ['Encountered a script tag while rendering React component.']
+    }
+    await assert.rejects(
+        devCheckStep({ root: 'X:/app', start: server.start, fetch: answer(200), browse }).run(),
+        /console van de browser[\s\S]*Encountered a script tag/
+    )
+    assert.deepEqual(visited, [{ root: 'X:/app', url: 'http://localhost:3101/' }])
+    assert.equal(server.stopped, true)
+})
+
+test('in de browser zonder fouten: in orde', async () => {
+    await devCheckStep({ root: 'X:/app', start: fakeServer().start, fetch: answer(200), browse: async () => [] }).run()
+})
