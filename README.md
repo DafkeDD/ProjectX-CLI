@@ -45,18 +45,23 @@ Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:Daf
 
 ## Structuur
 
-De wizard vraagt eerst welke frontend je wilt installeren, daarna plain CSS of Tailwind CSS (altijd de laatste versie)
-en bij Next.js of je ProjectX UI wilt. De frontend komt altijd in **`./frontend`** van de map waarin je hem start; een
-bestaande `./frontend` wordt nooit overschreven.
+De wizard vraagt eerst welke frontend je wilt installeren, daarna plain CSS of Tailwind CSS (altijd de laatste
+versie), bij Next.js of je ProjectX UI wilt, en tot slot **welke stijl**: de kleurthema's van ProjectX UI (DafkeDD,
+Neutraal, Oceaan, Roos, Bos, Terra), elk met eigen kleuren en lettertype. De frontend komt altijd in **`./frontend`**
+van de map waarin je hem start; een bestaande `./frontend` wordt nooit overschreven.
 
 Altijd, zonder te vragen:
 
+- **Een startpagina**: één kaart in het midden van het scherm met de titel, de taal, licht/donker en twee knoppen, in
+  de gekozen stijl.
+- **Licht en donker**: standaard volgens het systeem; de knop op de startpagina wisselt en onthoudt de keuze (dezelfde
+  sleutel als ProjectX UI). Met ProjectX UI via de `ThemeProvider` van de UI, anders met eigen CSS-variabelen.
 - **Vier talen**: EN, NL, FR, DE (standaard NL), met een taalkeuze op de pagina. Next.js via `next-intl` (teksten in
   `messages/*.json`), HTML via `js/i18n.js`.
 - **Prettier** met de vaste instellingen (4 spaties, enkele quotes, geen puntkomma's, 120 tekens; met Tailwind de
   plugin die de classes sorteert). `npm run format` en `npm run format:check`.
 - **Playwright**: `npm run test:e2e` start de app en controleert elke taal op desktop en gsm (juiste titel, geen fouten
-  in de console, niets breder dan het scherm, de taalkeuze werkt). Screenshots in `e2e/screenshots/`; wijkt de pagina
+  in de console, niets breder dan het scherm, de taalkeuze en de knop licht/donker werken). Screenshots in `e2e/screenshots/`; wijkt de pagina
   af van de vorige keer, dan faalt de test (`npm run test:e2e:update` na een bewuste wijziging). De CLI draait die test
   als laatste stap zelf.
 
@@ -76,6 +81,10 @@ src/runner.js         # voert commando's (npx, npm) stil uit
 src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend (+ talen)
 src/prettier.js       # Prettier-instellingen en -stappen
 src/playwright.js     # de Playwright-config, de test per taal en de zelftest
+src/palettes.js       # de stijlen (kleurthema's van ProjectX UI) en licht/donker
+src/starter.js        # de startpagina: teksten en CSS (gedeeld door Next.js en HTML)
+src/progress.js       # één voortgangsbalk voor de hele installatie
+src/devcheck.js       # controle dat npm run dev zonder fouten start (Next.js)
 src/projectx-ui.js    # ProjectX UI uit de laatste GitHub-release
 scripts/run-tests.mjs # draait alle tests in ./test
 test/                 # tests (node:test)
