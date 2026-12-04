@@ -170,6 +170,13 @@ ${vars(palette.dark, '        ')}
  */
 export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light')}catch(e){}})()`
 
+/**
+ * Hetzelfde voor ProjectX UI: ook de stijl die de ThemeProvider van de UI bewaart (lui-theme-palette). Niet de
+ * ThemeScript van de UI: dat is een client-component, en React meldt dan in `npm run dev` "Encountered a script tag".
+ * Dit script staat in de layout zelf (een servercomponent).
+ */
+export const UI_THEME_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);r.setAttribute('data-theme',d?'dark':'light');r.style.colorScheme=d?'dark':'light';var p=localStorage.getItem('${THEME_STORAGE_KEY}-palette');if(p)r.setAttribute('data-palette',p)}catch(e){}})()`
+
 /** Tailwind: dark: volgt de knop (data-theme), en de kleuren als utilities (bg-surface, text-text-2, bg-accent ...). */
 export const TAILWIND_THEME = `@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 

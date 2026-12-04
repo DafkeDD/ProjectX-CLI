@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { writeFiles } from '../files.js'
-import { findPalette, fontLink, PALETTES, TAILWIND_THEME, THEME_SCRIPT, THEME_STORAGE_KEY, themeCss } from '../palettes.js'
+import { findPalette, fontLink, PALETTES, TAILWIND_THEME, THEME_SCRIPT, THEME_STORAGE_KEY, themeCss, UI_THEME_SCRIPT } from '../palettes.js'
 import { BASE_CSS, GITHUB_URL, ICONS, STARTER_MESSAGES, starterCss } from '../starter.js'
 
 /**
@@ -106,7 +106,7 @@ const layout = ({ ui, palette }) => `import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { hasLocale, NextIntlClientProvider } from 'next-intl'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
-${ui ? "import { ThemeProvider, ThemeScript } from '@/components/ui/theme'\n" : ''}import { routing } from '@/i18n/routing'
+${ui ? "import { ThemeProvider } from '@/components/ui/theme'\n" : ''}import { routing } from '@/i18n/routing'
 import '../globals.css'
 
 // De stijl (kleuren en lettertype), gekozen bij de installatie: ${findPalette(palette).label}
@@ -115,10 +115,12 @@ const FONT = '${fontLink(palette)}'
 ${
     ui
         ? `// Licht/donker en de stijl: ProjectX UI onthoudt de keuze onder deze sleutel
-const THEME_KEY = '${THEME_STORAGE_KEY}'`
-        : `// Zet licht of donker vóór de pagina getekend wordt (de bewaarde keuze, anders die van het systeem)
-const THEME_SCRIPT = ${JSON.stringify(THEME_SCRIPT)}`
-}
+const THEME_KEY = '${THEME_STORAGE_KEY}'
+`
+        : ''
+}// Zet licht of donker vóór de pagina getekend wordt (de bewaarde keuze, anders die van het systeem). Hier in de layout
+// en niet in een client-component: anders meldt React "Encountered a script tag" in npm run dev.
+const THEME_SCRIPT = ${JSON.stringify(ui ? UI_THEME_SCRIPT : THEME_SCRIPT)}
 
 export function generateStaticParams() {
     return routing.locales.map(locale => ({ locale }))
@@ -147,7 +149,7 @@ export default async function RootLayout({
                 <link rel='preconnect' href='https://fonts.googleapis.com' />
                 <link rel='preconnect' href='https://fonts.gstatic.com' crossOrigin='' />
                 <link rel='stylesheet' href={FONT} />
-                ${ui ? '<ThemeScript storageKey={THEME_KEY} defaultPalette={PALETTE} />' : '<script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />'}
+                <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
             </head>
             <body>
                 <NextIntlClientProvider>${
@@ -215,19 +217,23 @@ export default function Home({ params }: { params: Promise<{ locale: string }> }
 const SWITCHER = `'use client'
 
 import { useLocale } from 'next-intl'
-import { useTransition } from 'react'
-import { usePathname, useRouter } from '@/i18n/navigation'
 import { routing } from '@/i18n/routing'
 import styles from './page.module.css'
 
 const NAMES: Record<string, string> = ${JSON.stringify(LANGUAGE_NAMES)}
 
-/** Kiest de taal: next-intl bewaart de keuze in de cookie NEXT_LOCALE. */
+/**
+ * Kiest de taal: bewaart de keuze in de cookie NEXT_LOCALE (die next-intl leest) en laadt de pagina opnieuw.
+ * Bewust geen router.replace: een andere taal is een andere root layout, en die zou React dan in de browser opnieuw
+ * opbouwen (het script voor licht/donker draait dan niet en React meldt "Encountered a script tag").
+ */
 export function LanguageSwitcher({ label }: { label: string }) {
     const locale = useLocale()
-    const router = useRouter()
-    const pathname = usePathname()
-    const [pending, startTransition] = useTransition()
+
+    const choose = (next: string) => {
+        document.cookie = \`NEXT_LOCALE=\${next}; path=/; max-age=31536000; samesite=lax\`
+        window.location.reload()
+    }
 
     return (
         <select
@@ -235,8 +241,7 @@ export function LanguageSwitcher({ label }: { label: string }) {
             aria-label={label}
             title={label}
             value={locale}
-            disabled={pending}
-            onChange={event => startTransition(() => router.replace(pathname, { locale: event.target.value }))}
+            onChange={event => choose(event.target.value)}
         >
             {routing.locales.map(code => (
                 <option key={code} value={code}>

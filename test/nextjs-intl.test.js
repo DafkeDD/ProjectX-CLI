@@ -92,11 +92,15 @@ test('de stijl en licht/donker zonder ProjectX UI: eigen kleuren, eigen script e
     assert.match(files['src/app/[locale]/page.module.css'], /:global\(:root\[data-theme='dark'\]\) \.sun/)
 })
 
-test('de stijl en licht/donker met ProjectX UI: ThemeScript, ThemeProvider en de knop van de UI', () => {
+test('de stijl en licht/donker met ProjectX UI: eigen script in de layout, ThemeProvider en de knop van de UI', () => {
     for (const tailwind of [true, false]) {
         const files = intlFiles({ tailwind, ui: true, palette: 'bos' })
         const layout = files['src/app/[locale]/layout.tsx']
-        assert.match(layout, /import \{ ThemeProvider, ThemeScript \} from '@\/components\/ui\/theme'/)
+        assert.match(layout, /import \{ ThemeProvider \} from '@\/components\/ui\/theme'/)
+        // niet de ThemeScript van de UI (client-component): "Encountered a script tag" in npm run dev
+        assert.ok(!layout.includes('ThemeScript'))
+        assert.match(layout, /<script dangerouslySetInnerHTML=\{\{ __html: THEME_SCRIPT \}\} \/>/)
+        assert.ok(layout.includes('lui-theme-palette'))
         assert.match(layout, /<ThemeProvider storageKey=\{THEME_KEY\} defaultPalette=\{PALETTE\}>/)
         assert.match(layout, /const THEME_KEY = 'lui-theme'/)
         // de kleuren komen uit de UI, niet dubbel
