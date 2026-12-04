@@ -16,6 +16,11 @@ test('--version en -v tonen de versie uit package.json', () => {
     }
 })
 
+test('package.json heeft geen BOM (anders faalt elke start)', () => {
+    const raw = readFileSync(new URL('../package.json', import.meta.url))
+    assert.notDeepEqual([...raw.subarray(0, 3)], [0xef, 0xbb, 0xbf])
+})
+
 test("--help toont de commando's", () => {
     const result = run('--help')
     assert.equal(result.status, 0)
