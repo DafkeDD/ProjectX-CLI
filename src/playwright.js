@@ -6,7 +6,8 @@ import { LOCALES } from './frontends/nextjs-intl.js'
 
 /**
  * Playwright, altijd en zonder vraag: de app test zelf of alles er staat (in elke taal) en of het er goed uitziet.
- * - e2e/home.spec: per taal de juiste titel, geen fouten in de console, niets breder dan het scherm, de taalkeuze werkt
+ * - e2e/home.spec: per taal de juiste titel, geen fouten in de console, niets breder dan het scherm, de taalkeuze werkt,
+ *   en de knop licht/donker (met een screenshot in donkere modus)
  * - een screenshot per taal en schermgrootte in e2e/screenshots/ (ook bruikbaar voor de docs)
  * - toHaveScreenshot: vergelijkt met de vorige keer; de CLI maakt de eerste versie bij de installatie
  * Desktop en gsm (Pixel 7), allebei in Chromium.
@@ -67,6 +68,25 @@ test('de taalkeuze wisselt de taal en onthoudt ze', async ({ page }) => {
 })
 `
 
+/** Licht/donker: start licht, de knop zet donker (screenshot), na herladen nog altijd donker. */
+const themeTest = `
+test('de knop licht/donker wisselt en onthoudt de keuze', async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('/')
+    const html = page.locator('html')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    // opnieuw proberen tot de pagina klaar is om te klikken (React moet eerst laden)
+    await expect(async () => {
+        if ((await html.getAttribute('data-theme')) !== 'dark') await page.getByTestId('theme-toggle').click()
+        await expect(html).toHaveAttribute('data-theme', 'dark', { timeout: 1000 })
+    }).toPass()
+    await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-dark.png\`, fullPage: true })
+    await page.reload()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    await expect(page).toHaveScreenshot('dark.png', { fullPage: true })
+})
+`
+
 /** De test van de Next.js-app (TypeScript, de teksten komen uit messages/*.json). */
 export const nextSpec = () => `import { expect, test, type Page } from '@playwright/test'
 ${LOCALES.map(locale => `import ${locale} from '../messages/${locale}.json'`).join('\n')}
@@ -91,7 +111,7 @@ for (const locale of LOCALES) {
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.home.title')}`
+${switcherTest('MESSAGES.de.home.title')}${themeTest}`
 
 /** De test van de HTML-site (JavaScript; de verwachte teksten staan erin, dezelfde als in js/i18n.js). */
 export const htmlSpec = messages => `import { expect, test } from '@playwright/test'
@@ -123,7 +143,7 @@ for (const locale of LOCALES) {
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.title')}`
+${switcherTest('MESSAGES.de.title')}${themeTest}`
 
 /** Een kleine webserver zonder pakketten voor de HTML-site (Playwright heeft een http-adres nodig). */
 export const SERVE = `// Serveert deze map op http://localhost:${E2E_PORT} (voor Playwright). Geen pakketten nodig.
