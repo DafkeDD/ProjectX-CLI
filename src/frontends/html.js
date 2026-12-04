@@ -3,6 +3,7 @@ import path from 'node:path'
 import { writeFiles } from '../files.js'
 import { playwrightSteps } from '../playwright.js'
 import { prettierSteps } from '../prettier.js'
+import { timed } from '../progress.js'
 import { run } from '../runner.js'
 import { HTML_MESSAGES, I18N_JS } from './html-intl.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
@@ -165,6 +166,7 @@ export const html = {
         const playwright = playwrightSteps({ root, frontend: 'html', messages: HTML_MESSAGES, exec })
         return [
             {
+                seconds: 1,
                 title: `HTML-site maken in ./${DIR} (${STYLING[answers.styling].label})`,
                 run: async () => {
                     // Nooit over een bestaande frontend heen
@@ -176,6 +178,7 @@ export const html = {
             ...(tailwind
                 ? [
                       {
+                          seconds: 10,
                           title: 'Tailwind CSS installeren (laatste versie)',
                           run: () =>
                               exec('npm', ['install', '--save-dev', 'tailwindcss@latest', '@tailwindcss/cli@latest'], {
@@ -184,15 +187,15 @@ export const html = {
                       }
                   ]
                 : []),
-            playwright.install,
-            prettier.install,
+            timed(playwright.install, 30),
+            timed(prettier.install, 10),
             // Altijd als laatste: eerst formatteren (de Tailwind-plugin sorteert de classes), dan de CSS bouwen
-            prettier.format,
+            timed(prettier.format, 4),
             ...(tailwind
-                ? [{ title: 'CSS bouwen (css/style.css)', run: () => exec('npm', ['run', 'build'], { cwd: root }) }]
+                ? [{ seconds: 3, title: 'CSS bouwen (css/style.css)', run: () => exec('npm', ['run', 'build'], { cwd: root }) }]
                 : []),
             // Altijd als laatste: de site test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
-            playwright.selftest
+            timed(playwright.selftest, 20)
         ]
     },
 

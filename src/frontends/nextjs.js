@@ -3,6 +3,7 @@ import path from 'node:path'
 import { devCheckStep } from '../devcheck.js'
 import { playwrightSteps } from '../playwright.js'
 import { prettierSteps } from '../prettier.js'
+import { timed } from '../progress.js'
 import { askUi, UI_PRETTIER_IGNORE, uiStep } from '../projectx-ui.js'
 import { intlStep } from './nextjs-intl.js'
 import { run } from '../runner.js'
@@ -65,6 +66,7 @@ export const nextjs = {
         const playwright = playwrightSteps({ root, frontend: 'nextjs', exec })
         return [
             {
+                seconds: 45,
                 title: `Next.js installeren in ./${DIR} (${STYLING[answers.styling].label})`,
                 run: async () => {
                     // Nooit over een bestaande frontend heen installeren
@@ -77,6 +79,7 @@ export const nextjs = {
             ...(answers.styling === 'tailwind'
                 ? [
                       {
+                          seconds: 12,
                           title: 'Tailwind CSS naar de laatste versie',
                           run: async () => {
                               const packages = tailwindPackages(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')))
@@ -87,16 +90,16 @@ export const nextjs = {
                   ]
                 : []),
             // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website
-            intlStep({ root, tailwind, exec }),
-            ...(answers.ui ? [uiStep({ root, tailwind, exec, fetch })] : []),
-            playwright.install,
-            prettier.install,
+            timed(intlStep({ root, tailwind, exec }), 10),
+            ...(answers.ui ? [timed(uiStep({ root, tailwind, exec, fetch }), 35)] : []),
+            timed(playwright.install, 30),
+            timed(prettier.install, 10),
             // Alles wat hierboven gemaakt werd in de stijl van Prettier
-            prettier.format,
+            timed(prettier.format, 6),
             // npm run dev moet werken: sommige fouten (zoals ongeldige CSS) toont alleen de dev-server
-            devCheckStep({ root, start, ...(fetch && { fetch }) }),
+            timed(devCheckStep({ root, start, ...(fetch && { fetch }) }), 20),
             // Altijd als laatste: de app test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
-            playwright.selftest
+            timed(playwright.selftest, 70)
         ]
     },
 

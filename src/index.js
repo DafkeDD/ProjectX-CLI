@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import pc from 'picocolors'
 import { select } from './prompts.js'
 import { frontends } from './frontends/index.js'
+import { runSteps } from './progress.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -9,13 +10,8 @@ export const { version } = JSON.parse(readFileSync(new URL('../package.json', im
 const choicesOf = registry =>
     Object.values(registry).map(item => ({ name: item.label, value: item.id, description: item.description }))
 
-/** Voert de stappen na elkaar uit en toont welke bezig is. (Een voortgangsbalk komt later.) */
-export async function runSteps(steps, { log = console.log } = {}) {
-    for (const [index, step] of steps.entries()) {
-        log(pc.dim(`[${index + 1}/${steps.length}] `) + step.title + pc.dim(' ...'))
-        await step.run()
-    }
-}
+// De stappen met één voortgangsbalk voor alles (zie progress.js)
+export { runSteps }
 
 /**
  * De wizard. Eerst alle vragen (welke frontend, dan de eigen vragen van die frontend), daarna alle stappen in één keer.
