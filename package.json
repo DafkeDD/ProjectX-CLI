@@ -1,0 +1,29 @@
+{
+    "name": "projectx-cli",
+    "version": "0.1.0",
+    "description": "Interactieve CLI van ProjectX: kies opties in een menu en de CLI zet alles voor je klaar",
+    "license": "MIT",
+    "type": "module",
+    "bin": {
+        "projectx": "bin/cli.js"
+    },
+    "files": [
+        "bin",
+        "src"
+    ],
+    "engines": {
+        "node": ">=22"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/DafkeDD/D-ProjectX-CLI.git"
+    },
+    "scripts": {
+        "start": "node bin/cli.js",
+        "test": "node scripts/run-tests.mjs"
+    },
+    "dependencies": {
+        "@inquirer/prompts": "^8.8.1",
+        "picocolors": "^1.1.1"
+    }
+}

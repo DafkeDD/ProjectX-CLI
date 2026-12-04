@@ -1,0 +1,2 @@
+# Altijd met LF uitchecken: bin/cli.js met CRLF werkt niet op macOS/Linux (#!/usr/bin/env node^M)
+* text=auto eol=lf
