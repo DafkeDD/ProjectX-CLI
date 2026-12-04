@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { prettierSteps } from '../prettier.js'
+import { intlStep } from './nextjs-intl.js'
 import { run } from '../runner.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
@@ -78,6 +79,8 @@ export const nextjs = {
                       }
                   ]
                 : []),
+            // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website
+            intlStep({ root, tailwind: answers.styling === 'tailwind', exec }),
             prettier.install,
             // Altijd als laatste: alles wat hierboven gemaakt werd in de stijl van Prettier
             prettier.format

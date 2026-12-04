@@ -34,6 +34,7 @@ test('de stap roept npx create-next-app aan in de projectmap', async () => {
             steps.map(step => step.title),
             [
                 'Next.js installeren in ./frontend (Plain CSS)',
+                'next-intl installeren (EN, NL, FR, DE)',
                 'Prettier installeren en instellen',
                 'Alles formatteren met Prettier'
             ]
@@ -63,6 +64,7 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
                         devDependencies: { tailwindcss: '4.3.3', typescript: '^5' }
                     })
                 )
+                writeFileSync(path.join(dir, 'frontend', 'next.config.ts'), 'export default nextConfig\n')
             }
         }
         const steps = nextjs.steps({ projectDir: dir, answers: { styling: 'tailwind' }, exec })
@@ -73,6 +75,7 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
             [
                 `npx ${createArgs({ styling: 'tailwind' }).join(' ')}`,
                 'npm install @tailwindcss/turbopack@latest tailwindcss@latest',
+                'npm install next-intl@latest',
                 'npm install --save-dev prettier@latest prettier-plugin-tailwindcss@latest',
                 'npm run format'
             ]
