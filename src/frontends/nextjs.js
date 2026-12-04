@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { devCheckStep } from '../devcheck.js'
 import { playwrightSteps } from '../playwright.js'
 import { prettierSteps } from '../prettier.js'
 import { askUi, UI_PRETTIER_IGNORE, uiStep } from '../projectx-ui.js'
@@ -57,7 +58,7 @@ export const nextjs = {
         return { styling, ui }
     },
 
-    steps({ projectDir, answers, exec = run, fetch }) {
+    steps({ projectDir, answers, exec = run, fetch, start }) {
         const root = path.join(projectDir, DIR)
         const tailwind = answers.styling === 'tailwind'
         const prettier = prettierSteps({ root, tailwind, exec, ignore: answers.ui ? UI_PRETTIER_IGNORE : [] })
@@ -92,6 +93,8 @@ export const nextjs = {
             prettier.install,
             // Alles wat hierboven gemaakt werd in de stijl van Prettier
             prettier.format,
+            // npm run dev moet werken: sommige fouten (zoals ongeldige CSS) toont alleen de dev-server
+            devCheckStep({ root, start, ...(fetch && { fetch }) }),
             // Altijd als laatste: de app test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
             playwright.selftest
         ]

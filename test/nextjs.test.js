@@ -38,6 +38,7 @@ test('de stap roept npx create-next-app aan in de projectmap', async () => {
                 'Playwright installeren (tests + Chromium)',
                 'Prettier installeren en instellen',
                 'Alles formatteren met Prettier',
+                'Controle: npm run dev start zonder fouten',
                 'Zelftest: elke taal, desktop en gsm, met screenshots'
             ]
         )
@@ -69,8 +70,16 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
                 writeFileSync(path.join(dir, 'frontend', 'next.config.ts'), 'export default nextConfig\n')
             }
         }
-        const steps = nextjs.steps({ projectDir: dir, answers: { styling: 'tailwind' }, exec })
+        // nep-dev-server: start niets, antwoordt meteen 200
+        const started = []
+        const start = (cmd, args) => {
+            started.push([cmd, ...args].join(' '))
+            return { output: () => '', stop: async () => {} }
+        }
+        const fetch = async () => ({ status: 200, text: async () => '' })
+        const steps = nextjs.steps({ projectDir: dir, answers: { styling: 'tailwind' }, exec, start, fetch })
         for (const step of steps) await step.run()
+        assert.deepEqual(started, ['npm run dev -- -p 3101'])
         const root = path.join(dir, 'frontend')
         assert.deepEqual(
             calls.map(call => [call.cmd, ...call.args].join(' ')),
