@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { run } from '../runner.js'
+import { STYLING, askStyling, stylingLine } from './styling.js'
 
 /**
  * Next.js als frontend. Elke frontend is één object met:
@@ -10,12 +11,6 @@ import { run } from '../runner.js'
  * - steps(): wat er geïnstalleerd wordt, als lijst van { title, run }
  * - summary() en next: de regels na afloop
  */
-
-/** De keuzes voor de styling. Tailwind is altijd de laatste versie: create-next-app@latest neemt de nieuwste mee. */
-export const STYLING = {
-    tailwind: { label: 'Tailwind CSS (laatste versie)', description: 'utility-classes, geen eigen CSS-bestanden nodig' },
-    css: { label: 'Plain CSS', description: 'gewone CSS-bestanden (CSS Modules), geen extra pakketten' }
-}
 
 const DIR = 'frontend'
 
@@ -53,15 +48,7 @@ export const nextjs = {
     dir: DIR,
 
     async ask({ prompts }) {
-        const styling = await prompts.select({
-            message: 'Plain CSS of Tailwind?',
-            choices: Object.entries(STYLING).map(([value, item]) => ({
-                name: item.label,
-                value,
-                description: item.description
-            }))
-        })
-        return { styling }
+        return { styling: await askStyling(prompts) }
     },
 
     steps({ projectDir, answers, exec = run }) {
@@ -92,7 +79,7 @@ export const nextjs = {
         ]
     },
 
-    summary: answers => [`Styling: ${STYLING[answers.styling].label}`],
+    summary: answers => [stylingLine(answers)],
 
     next: [`cd ${DIR}`, 'npm run dev', 'open http://localhost:3000']
 }
