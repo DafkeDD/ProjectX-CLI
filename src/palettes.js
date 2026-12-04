@@ -128,9 +128,19 @@ export const styleLine = answers => {
     return `Stijl: ${palette.label} (${palette.description.replace(' (standaard)', '')}), licht en donker`
 }
 
-/** De link naar het lettertype van het thema (Google Fonts). */
-export const fontLink = id =>
-    `https://fonts.googleapis.com/css2?family=${findPalette(id).family.replaceAll(' ', '+')}:wght@400;500;600;700;800&display=swap`
+/** De sleutel waaronder de gekozen stijl bewaard wordt (dezelfde als de ThemeProvider van ProjectX UI). */
+export const PALETTE_STORAGE_KEY = `${THEME_STORAGE_KEY}-palette`
+
+/** De keuzes voor de stijlkeuze op de pagina. */
+export const PALETTE_OPTIONS = PALETTES.map(palette => ({ value: palette.id, label: palette.label }))
+
+/**
+ * Eén link naar de lettertypes van alle stijlen (Google Fonts). De browser downloadt alleen het lettertype dat de
+ * pagina echt gebruikt, dus de andere kosten niets tot je van stijl wisselt.
+ */
+export const FONTS_LINK = `https://fonts.googleapis.com/css2?${[...new Set(PALETTES.map(palette => palette.family))]
+    .map(family => `family=${family.replaceAll(' ', '+')}:wght@400;500;600;700;800`)
+    .join('&')}&display=swap`
 
 const vars = (colors, indent) =>
     Object.entries(colors)
@@ -138,44 +148,48 @@ const vars = (colors, indent) =>
         .join('\n')
 
 /**
- * De kleuren als CSS-variabelen (alleen zonder ProjectX UI). Licht standaard; donker met data-theme="dark" op <html>,
- * of als het systeem donker is en er geen keuze bewaard is.
+ * De kleuren van alle stijlen als CSS-variabelen (alleen zonder ProjectX UI; de UI heeft ze zelf). De stijl staat in
+ * data-palette op <html>, licht/donker in data-theme; zonder keuze volgt donker het systeem. `id` is de standaard.
  */
 export function themeCss(id) {
-    const palette = findPalette(id)
-    return `/* Stijl: ${palette.label} (licht en donker), gekozen met ProjectX CLI */
-:root {
+    const fallback = findPalette(id)
+    const blocks = PALETTES.map(
+        palette => `/* ${palette.label} */
+:root[data-palette='${palette.id}'] {
     color-scheme: light;
     --font: ${stack(palette.family)};
 ${vars(palette.light, '    ')}
 }
 
-:root[data-theme='dark'] {
+:root[data-palette='${palette.id}'][data-theme='dark'] {
     color-scheme: dark;
 ${vars(palette.dark, '    ')}
 }
 
 @media (prefers-color-scheme: dark) {
-    :root:not([data-theme='light']) {
+    :root[data-palette='${palette.id}']:not([data-theme='light']) {
         color-scheme: dark;
 ${vars(palette.dark, '        ')}
     }
 }
 `
+    )
+    return `/* De stijlen (licht en donker), van ProjectX CLI. Standaard: ${fallback.label} (data-palette op <html>). */
+:root {
+    --font: ${stack(fallback.family)};
+${vars(fallback.light, '    ')}
+}
+
+${blocks.join('\n')}`
 }
 
 /**
- * Zet licht of donker op <html> vóór de pagina getekend wordt (geen witte flits): de bewaarde keuze, anders die van het
- * systeem. Dezelfde sleutel als ProjectX UI, zodat beide hetzelfde onthouden.
+ * Zet de bewaarde stijl en licht of donker op <html> vóór de pagina getekend wordt (geen witte flits): de bewaarde
+ * keuze, anders die van het systeem. Dezelfde sleutels als ProjectX UI, zodat beide hetzelfde onthouden.
+ * In Next.js staat dit in de layout zelf (een servercomponent), niet in de ThemeScript van de UI: dat is een
+ * client-component, en dan meldt React "Encountered a script tag".
  */
-export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light')}catch(e){}})()`
-
-/**
- * Hetzelfde voor ProjectX UI: ook de stijl die de ThemeProvider van de UI bewaart (lui-theme-palette). Niet de
- * ThemeScript van de UI: dat is een client-component, en React meldt dan in `npm run dev` "Encountered a script tag".
- * Dit script staat in de layout zelf (een servercomponent).
- */
-export const UI_THEME_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);r.setAttribute('data-theme',d?'dark':'light');r.style.colorScheme=d?'dark':'light';var p=localStorage.getItem('${THEME_STORAGE_KEY}-palette');if(p)r.setAttribute('data-palette',p)}catch(e){}})()`
+export const THEME_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);r.setAttribute('data-theme',d?'dark':'light');r.style.colorScheme=d?'dark':'light';var p=localStorage.getItem('${PALETTE_STORAGE_KEY}');if(p)r.setAttribute('data-palette',p)}catch(e){}})()`
 
 /** Tailwind: dark: volgt de knop (data-theme), en de kleuren als utilities (bg-surface, text-text-2, bg-accent ...). */
 export const TAILWIND_THEME = `@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));

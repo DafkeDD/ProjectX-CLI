@@ -30,7 +30,7 @@ export async function browseDev({ root, url }) {
         page.on('pageerror', error => errors.push(error.message))
         // de eerste keer compileert de dev-server de pagina: ruim wachten
         await page.goto(url, { waitUntil: 'networkidle', timeout: 120_000 })
-        const language = page.getByRole('combobox')
+        const language = page.getByTestId('language')
         if (await language.count()) {
             const other = (await language.inputValue()) === 'de' ? 'en' : 'de'
             await Promise.all([page.waitForLoadState('networkidle'), language.selectOption(other)])

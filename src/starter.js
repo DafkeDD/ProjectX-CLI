@@ -1,15 +1,15 @@
 /**
  * De startpagina van een nieuw project, gedeeld door Next.js en HTML: één kaart in het midden van het scherm met de
- * titel, de taal, licht/donker en twee knoppen. De kleuren komen uit de gekozen stijl (palettes.js), met dezelfde namen
+ * titel, de taal, de stijl, licht/donker en twee knoppen. De kleuren komen uit de gekozen stijl (palettes.js), met dezelfde namen
  * als ProjectX UI (--bg, --surface, --text, --accent ...), dus licht en donker volgen vanzelf.
  */
 
 /** De extra teksten van de startpagina, per taal (de titel en intro staan per frontend). */
 export const STARTER_MESSAGES = {
-    en: { badge: 'Ready to build', theme: 'Light or dark', github: 'ProjectX on GitHub', footer: 'Made with ProjectX CLI' },
-    nl: { badge: 'Klaar om te bouwen', theme: 'Licht of donker', github: 'ProjectX op GitHub', footer: 'Gemaakt met ProjectX CLI' },
-    fr: { badge: 'Prêt à construire', theme: 'Clair ou sombre', github: 'ProjectX sur GitHub', footer: 'Créé avec ProjectX CLI' },
-    de: { badge: 'Bereit zum Bauen', theme: 'Hell oder dunkel', github: 'ProjectX auf GitHub', footer: 'Erstellt mit ProjectX CLI' }
+    en: { palette: 'Style', badge: 'Ready to build', theme: 'Light or dark', github: 'ProjectX on GitHub', footer: 'Made with ProjectX CLI' },
+    nl: { palette: 'Stijl', badge: 'Klaar om te bouwen', theme: 'Licht of donker', github: 'ProjectX op GitHub', footer: 'Gemaakt met ProjectX CLI' },
+    fr: { palette: 'Style', badge: 'Prêt à construire', theme: 'Clair ou sombre', github: 'ProjectX sur GitHub', footer: 'Créé avec ProjectX CLI' },
+    de: { palette: 'Stil', badge: 'Bereit zum Bauen', theme: 'Hell oder dunkel', github: 'ProjectX auf GitHub', footer: 'Erstellt mit ProjectX CLI' }
 }
 
 export const GITHUB_URL = 'https://github.com/DafkeDD/ProjectX-CLI'
@@ -96,6 +96,7 @@ export function starterCss({ module = false } = {}) {
 .controls {
     margin-top: 1.75rem;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 0.5rem;

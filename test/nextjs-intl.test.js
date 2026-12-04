@@ -115,6 +115,25 @@ test('de startpagina: elke tekst die de pagina gebruikt bestaat in elke taal', (
     assert.ok(used.length >= 8)
     for (const locale of LOCALES)
         for (const key of used) assert.ok(MESSAGES[locale].home[key], `${locale}: home.${key}`)
-    // taal en licht/donker staan in de kaart in het midden
-    assert.match(page, /className=\{styles\.controls\}>\s*<LanguageSwitcher[^>]*\/>\s*<ThemeToggle/)
+    // taal, stijl en licht/donker staan in de kaart in het midden
+    assert.match(
+        page,
+        /className=\{styles\.controls\}>\s*<LanguageSwitcher[^>]*\/>\s*<PaletteSwitcher[^>]*\/>\s*<ThemeToggle/
+    )
+})
+
+test('de stijlkeuze: met UI via useTheme(), zonder UI zelf (alle stijlen in globals.css)', () => {
+    const withUi = intlFiles({ ui: true, palette: 'oceaan' })
+    assert.match(withUi['src/app/[locale]/palette-switcher.tsx'], /const \{ palette, setPalette \} = useTheme\(\)/)
+    const without = intlFiles({ ui: false, palette: 'oceaan' })
+    const switcher = without['src/app/[locale]/palette-switcher.tsx']
+    assert.match(switcher, /const DEFAULT_PALETTE = 'oceaan'/)
+    assert.match(switcher, /localStorage\.setItem\(STORAGE_KEY, next\)/)
+    assert.match(switcher, /const STORAGE_KEY = 'lui-theme-palette'/)
+    for (const id of ['dafkedd', 'neutraal', 'oceaan', 'roos', 'bos', 'terra'])
+        assert.ok(without['src/app/globals.css'].includes(`:root[data-palette='${id}']`), id)
+    for (const files of [withUi, without]) {
+        assert.match(files['src/app/[locale]/palette-switcher.tsx'], /data-testid='palette'/)
+        assert.match(files['src/app/[locale]/language-switcher.tsx'], /data-testid='language'/)
+    }
 })

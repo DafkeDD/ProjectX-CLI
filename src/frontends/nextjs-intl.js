@@ -1,7 +1,17 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { writeFiles } from '../files.js'
-import { findPalette, fontLink, PALETTES, TAILWIND_THEME, THEME_SCRIPT, THEME_STORAGE_KEY, themeCss, UI_THEME_SCRIPT } from '../palettes.js'
+import {
+    findPalette,
+    FONTS_LINK,
+    PALETTE_OPTIONS,
+    PALETTE_STORAGE_KEY,
+    PALETTES,
+    TAILWIND_THEME,
+    THEME_SCRIPT,
+    THEME_STORAGE_KEY,
+    themeCss
+} from '../palettes.js'
 import { BASE_CSS, GITHUB_URL, ICONS, STARTER_MESSAGES, starterCss } from '../starter.js'
 
 /**
@@ -109,18 +119,19 @@ import { getTranslations, setRequestLocale } from 'next-intl/server'
 ${ui ? "import { ThemeProvider } from '@/components/ui/theme'\n" : ''}import { routing } from '@/i18n/routing'
 import '../globals.css'
 
-// De stijl (kleuren en lettertype), gekozen bij de installatie: ${findPalette(palette).label}
+// De standaardstijl (kleuren en lettertype), gekozen bij de installatie: ${findPalette(palette).label}. De bezoeker kan
+// een andere kiezen op de pagina; de lettertypes van alle stijlen staan in één link (alleen wat gebruikt wordt laadt).
 const PALETTE = '${palette}'
-const FONT = '${fontLink(palette)}'
+const FONT = '${FONTS_LINK}'
 ${
     ui
         ? `// Licht/donker en de stijl: ProjectX UI onthoudt de keuze onder deze sleutel
 const THEME_KEY = '${THEME_STORAGE_KEY}'
 `
         : ''
-}// Zet licht of donker vóór de pagina getekend wordt (de bewaarde keuze, anders die van het systeem). Hier in de layout
+}// Zet de bewaarde stijl en licht of donker vóór de pagina getekend wordt (anders die van het systeem). Hier in de layout
 // en niet in een client-component: anders meldt React "Encountered a script tag" in npm run dev.
-const THEME_SCRIPT = ${JSON.stringify(ui ? UI_THEME_SCRIPT : THEME_SCRIPT)}
+const THEME_SCRIPT = ${JSON.stringify(THEME_SCRIPT)}
 
 export function generateStaticParams() {
     return routing.locales.map(locale => ({ locale }))
@@ -170,11 +181,12 @@ export default async function RootLayout({
 const svg = (inner, className) =>
     `<svg${className ? ` className={styles.${className}}` : ''} width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>${inner}</svg>`
 
-/** De startpagina (met en zonder ProjectX UI): één kaart in het midden met titel, taal, licht/donker en knoppen. */
+/** De startpagina (met en zonder ProjectX UI): één kaart in het midden met titel, taal, stijl, licht/donker en knoppen. */
 const PAGE = `import { useTranslations } from 'next-intl'
 import { setRequestLocale } from 'next-intl/server'
 import { use } from 'react'
 import { LanguageSwitcher } from './language-switcher'
+import { PaletteSwitcher } from './palette-switcher'
 import { ThemeToggle } from './theme-toggle'
 import styles from './page.module.css'
 
@@ -193,9 +205,10 @@ export default function Home({ params }: { params: Promise<{ locale: string }> }
                 <h1 className={styles.title}>{t('title')}</h1>
                 <p className={styles.intro}>{t('intro')}</p>
 
-                {/* Taal en licht/donker */}
+                {/* Taal, stijl en licht/donker */}
                 <div className={styles.controls}>
                     <LanguageSwitcher label={t('language')} />
+                    <PaletteSwitcher label={t('palette')} />
                     <ThemeToggle label={t('theme')} />
                 </div>
 
@@ -240,12 +253,97 @@ export function LanguageSwitcher({ label }: { label: string }) {
             className={styles.select}
             aria-label={label}
             title={label}
+            data-testid='language'
             value={locale}
             onChange={event => choose(event.target.value)}
         >
             {routing.locales.map(code => (
                 <option key={code} value={code}>
                     {NAMES[code]}
+                </option>
+            ))}
+        </select>
+    )
+}
+`
+
+/**
+ * De stijlkeuze (de kleurthema's van ProjectX UI). Met ProjectX UI via useTheme() van de UI (die onthoudt de keuze);
+ * zonder UI zet hij data-palette op <html> en bewaart hij de keuze zelf (zelfde sleutel als de UI).
+ */
+const paletteSwitcher = ({ ui, palette }) =>
+    ui
+        ? `'use client'
+
+import { useTheme } from '@/components/ui/theme'
+import styles from './page.module.css'
+
+const PALETTES = ${JSON.stringify(PALETTE_OPTIONS)}
+
+/** Kiest de stijl (kleuren en lettertype): de ThemeProvider van ProjectX UI onthoudt de keuze. */
+export function PaletteSwitcher({ label }: { label: string }) {
+    const { palette, setPalette } = useTheme()
+
+    return (
+        <select
+            className={styles.select}
+            aria-label={label}
+            title={label}
+            data-testid='palette'
+            value={palette}
+            onChange={event => setPalette(event.target.value)}
+        >
+            {PALETTES.map(({ value, label }) => (
+                <option key={value} value={value}>
+                    {label}
+                </option>
+            ))}
+        </select>
+    )
+}
+`
+        : `'use client'
+
+import { useSyncExternalStore } from 'react'
+import styles from './page.module.css'
+
+const PALETTES = ${JSON.stringify(PALETTE_OPTIONS)}
+const DEFAULT_PALETTE = '${palette}'
+const STORAGE_KEY = '${PALETTE_STORAGE_KEY}'
+
+/** Volgt data-palette op <html> (het script in layout.tsx zet daar de bewaarde stijl). */
+function subscribe(onChange: () => void) {
+    const observer = new MutationObserver(onChange)
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-palette'] })
+    return () => observer.disconnect()
+}
+const current = () => document.documentElement.dataset.palette ?? DEFAULT_PALETTE
+
+/** Kiest de stijl (kleuren en lettertype) en onthoudt de keuze. De kleuren van alle stijlen staan in globals.css. */
+export function PaletteSwitcher({ label }: { label: string }) {
+    const palette = useSyncExternalStore(subscribe, current, () => DEFAULT_PALETTE)
+
+    const choose = (next: string) => {
+        document.documentElement.dataset.palette = next
+        try {
+            localStorage.setItem(STORAGE_KEY, next)
+        } catch {
+            // localStorage kan geblokkeerd zijn: dan geldt de keuze alleen voor deze pagina
+        }
+    }
+
+    return (
+        <select
+            className={styles.select}
+            aria-label={label}
+            title={label}
+            data-testid='palette'
+            value={palette}
+            onChange={event => choose(event.target.value)}
+        >
+            {PALETTES.map(({ value, label }) => (
+                <option key={value} value={value}>
+                    {label}
                 </option>
             ))}
         </select>
@@ -324,6 +422,7 @@ export function intlFiles({ tailwind = false, ui = false, palette = PALETTES[0].
         'src/app/[locale]/page.tsx': PAGE,
         'src/app/[locale]/page.module.css': starterCss({ module: true }),
         'src/app/[locale]/language-switcher.tsx': SWITCHER,
+        'src/app/[locale]/palette-switcher.tsx': paletteSwitcher({ ui, palette }),
         'src/app/[locale]/theme-toggle.tsx': toggle({ ui }),
         ...Object.fromEntries(
             LOCALES.map(locale => [`messages/${locale}.json`, JSON.stringify(MESSAGES[locale], null, 4) + '\n'])

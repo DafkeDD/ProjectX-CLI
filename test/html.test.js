@@ -44,8 +44,18 @@ test('de stijl: lettertype, kleuren in licht en donker, en de knop licht/donker'
     // het script dat licht/donker zet staat in <head>, vóór de pagina getekend wordt
     assert.ok(all['index.html'].indexOf('lui-theme') < all['index.html'].indexOf('<body>'))
     assert.match(all['css/style.css'], /--accent: #2563eb/)
-    assert.match(all['css/style.css'], /:root\[data-theme='dark'\] \{[^}]*--accent: #60a5fa/)
+    assert.match(all['css/style.css'], /:root\[data-palette='oceaan'\]\[data-theme='dark'\] \{[^}]*--accent: #60a5fa/)
     assert.ok(all['js/main.js'].includes("localStorage.setItem('lui-theme'"))
+})
+
+test('de stijlkeuze op de pagina: alle 6 stijlen in de CSS, keuzelijst en bewaarde keuze', () => {
+    const all = files({ styling: 'css', palette: 'bos' })
+    for (const id of ['dafkedd', 'neutraal', 'oceaan', 'roos', 'bos', 'terra'])
+        assert.ok(all['css/style.css'].includes(`:root[data-palette='${id}']`), id)
+    assert.match(all['index.html'], /<select id="palette"[^>]*data-testid="palette"/)
+    assert.ok(all['js/main.js'].includes("localStorage.setItem('lui-theme-palette'"))
+    // het script in <head> zet ook de bewaarde stijl
+    assert.ok(all['index.html'].indexOf('lui-theme-palette') < all['index.html'].indexOf('<body>'))
 })
 
 test('plain CSS: schrijft de bestanden, daarna alleen Prettier (zonder Tailwind-plugin)', async () => {

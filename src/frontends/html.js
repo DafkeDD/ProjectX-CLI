@@ -6,7 +6,19 @@ import { prettierSteps } from '../prettier.js'
 import { timed } from '../progress.js'
 import { run } from '../runner.js'
 import { HTML_MESSAGES, I18N_JS } from './html-intl.js'
-import { askPalette, findPalette, fontLink, PALETTES, styleLine, TAILWIND_THEME, THEME_SCRIPT, THEME_STORAGE_KEY, themeCss } from '../palettes.js'
+import {
+    askPalette,
+    findPalette,
+    FONTS_LINK,
+    PALETTE_OPTIONS,
+    PALETTE_STORAGE_KEY,
+    PALETTES,
+    styleLine,
+    TAILWIND_THEME,
+    THEME_SCRIPT,
+    THEME_STORAGE_KEY,
+    themeCss
+} from '../palettes.js'
 import { BASE_CSS, ICONS, starterCss } from '../starter.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
@@ -21,19 +33,19 @@ const DIR = 'frontend'
 const icon = (inner, className) =>
     `<svg${className ? ` class="${className}"` : ''} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
 
-/** De startpagina: één kaart in het midden met de titel, de taal, licht/donker en twee knoppen. */
+/** De startpagina: één kaart in het midden met de titel, de taal, de stijl, licht/donker en twee knoppen. */
 const page = ({ palette }) => `<!doctype html>
 <html lang="nl" data-palette="${palette}">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>ProjectX</title>
-        <!-- De stijl ${findPalette(palette).label}: lettertype en kleuren (licht en donker) -->
+        <!-- Standaardstijl ${findPalette(palette).label}; de lettertypes van alle stijlen (alleen wat gebruikt wordt laadt) -->
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-        <link rel="stylesheet" href="${fontLink(palette)}" />
+        <link rel="stylesheet" href="${FONTS_LINK}" />
         <link rel="stylesheet" href="css/style.css" />
-        <!-- Licht of donker vóór de pagina getekend wordt: de bewaarde keuze, anders die van het systeem -->
+        <!-- De bewaarde stijl en licht of donker vóór de pagina getekend wordt (anders die van het systeem) -->
         <script>
             ${THEME_SCRIPT}
         </script>
@@ -49,9 +61,10 @@ const page = ({ palette }) => `<!doctype html>
                 <h1 class="title" data-i18n="home.title">Welkom bij ProjectX</h1>
                 <p class="intro" data-i18n="home.intro"></p>
 
-                <!-- Taal en licht/donker -->
+                <!-- Taal, stijl en licht/donker -->
                 <div class="controls">
-                    <select id="language" class="select" data-i18n-label="home.language"></select>
+                    <select id="language" class="select" data-i18n-label="home.language" data-testid="language"></select>
+                    <select id="palette" class="select" data-i18n-label="home.palette" data-testid="palette"></select>
                     <button id="theme" type="button" class="iconButton" data-i18n-label="home.theme" data-testid="theme-toggle">
                         ${icon(ICONS.sun, 'sun')}
                         ${icon(ICONS.moon, 'moon')}
@@ -78,7 +91,23 @@ document.getElementById('hello')?.addEventListener('click', () => {
     alert(window.i18n.t('home.hello'))
 })
 
-// Licht of donker: de knop bovenaan wisselt en onthoudt de keuze (dezelfde sleutel als ProjectX UI)
+// De stijl (kleuren en lettertype): de keuzelijst zet data-palette op <html> en onthoudt de keuze
+const PALETTES = ${JSON.stringify(PALETTE_OPTIONS)}
+const palette = document.getElementById('palette')
+if (palette) {
+    for (const { value, label } of PALETTES) palette.add(new Option(label, value))
+    palette.value = document.documentElement.dataset.palette
+    palette.addEventListener('change', () => {
+        document.documentElement.dataset.palette = palette.value
+        try {
+            localStorage.setItem('${PALETTE_STORAGE_KEY}', palette.value)
+        } catch {
+            // localStorage kan geblokkeerd zijn: dan geldt de keuze alleen voor deze pagina
+        }
+    })
+}
+
+// Licht of donker: de knop wisselt en onthoudt de keuze (dezelfde sleutel als ProjectX UI)
 document.getElementById('theme')?.addEventListener('click', () => {
     const root = document.documentElement
     const next = root.dataset.theme === 'dark' ? 'light' : 'dark'
