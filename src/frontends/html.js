@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { writeFiles } from '../files.js'
+import { playwrightSteps } from '../playwright.js'
 import { prettierSteps } from '../prettier.js'
 import { run } from '../runner.js'
-import { I18N_JS } from './html-intl.js'
+import { HTML_MESSAGES, I18N_JS } from './html-intl.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
 /**
@@ -161,6 +162,7 @@ export const html = {
         const tailwind = answers.styling === 'tailwind'
         // Met Tailwind is css/style.css gebouwd (geminificeerd): niet formatteren
         const prettier = prettierSteps({ root, tailwind, exec, ignore: tailwind ? ['css/style.css'] : [] })
+        const playwright = playwrightSteps({ root, frontend: 'html', messages: HTML_MESSAGES, exec })
         return [
             {
                 title: `HTML-site maken in ./${DIR} (${STYLING[answers.styling].label})`,
@@ -182,16 +184,24 @@ export const html = {
                       }
                   ]
                 : []),
+            playwright.install,
             prettier.install,
             // Altijd als laatste: eerst formatteren (de Tailwind-plugin sorteert de classes), dan de CSS bouwen
             prettier.format,
             ...(tailwind
                 ? [{ title: 'CSS bouwen (css/style.css)', run: () => exec('npm', ['run', 'build'], { cwd: root }) }]
-                : [])
+                : []),
+            // Altijd als laatste: de site test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
+            playwright.selftest
         ]
     },
 
-    summary: answers => [stylingLine(answers), 'Talen: EN, NL, FR, DE (js/i18n.js)', 'Prettier: ingesteld'],
+    summary: answers => [
+        stylingLine(answers),
+        'Talen: EN, NL, FR, DE (js/i18n.js)',
+        'Prettier: ingesteld',
+        'Playwright: npm run test:e2e (screenshots in e2e/screenshots)'
+    ],
 
     next: answers =>
         answers.styling === 'tailwind'

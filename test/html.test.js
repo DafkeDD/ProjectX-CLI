@@ -43,8 +43,14 @@ test('plain CSS: schrijft de bestanden, daarna alleen Prettier (zonder Tailwind-
             exec: async (cmd, args) => calls.push([cmd, ...args].join(' '))
         })
         for (const step of steps) await step.run()
-        assert.deepEqual(calls, ['npm install --save-dev prettier@latest', 'npm run format'])
-        for (const rel of ['index.html', 'css/style.css', 'js/main.js', 'js/i18n.js', '.prettierrc', '.prettierignore'])
+        assert.deepEqual(calls, [
+            'npm install --save-dev @playwright/test@latest',
+            'npx playwright install chromium',
+            'npm install --save-dev prettier@latest',
+            'npm run format',
+            'npx playwright test --update-snapshots=missing'
+        ])
+        for (const rel of ['index.html', 'css/style.css', 'js/main.js', 'js/i18n.js', '.prettierrc', '.prettierignore', 'playwright.config.mjs', 'e2e/home.spec.mjs', 'e2e/serve.mjs'])
             assert.ok(existsSync(path.join(dir, 'frontend', rel)), rel)
         const prettierrc = JSON.parse(readFileSync(path.join(dir, 'frontend', '.prettierrc'), 'utf8'))
         assert.equal(prettierrc.plugins, undefined)
@@ -66,13 +72,16 @@ test('Tailwind: installeert tailwindcss en @tailwindcss/cli op @latest en bouwt 
         const root = path.join(dir, 'frontend')
         assert.deepEqual(calls, [
             { cmd: 'npm', args: ['install', '--save-dev', 'tailwindcss@latest', '@tailwindcss/cli@latest'], cwd: root },
+            { cmd: 'npm', args: ['install', '--save-dev', '@playwright/test@latest'], cwd: root },
+            { cmd: 'npx', args: ['playwright', 'install', 'chromium'], cwd: root },
             {
                 cmd: 'npm',
                 args: ['install', '--save-dev', 'prettier@latest', 'prettier-plugin-tailwindcss@latest'],
                 cwd: root
             },
             { cmd: 'npm', args: ['run', 'format'], cwd: root },
-            { cmd: 'npm', args: ['run', 'build'], cwd: root }
+            { cmd: 'npm', args: ['run', 'build'], cwd: root },
+            { cmd: 'npx', args: ['playwright', 'test', '--update-snapshots=missing'], cwd: root }
         ])
         assert.ok(readFileSync(path.join(root, 'package.json'), 'utf8').includes('"build"'))
         // de gebouwde CSS wordt nooit geformatteerd

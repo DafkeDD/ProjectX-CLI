@@ -33,7 +33,8 @@ export const PRETTIER_IGNORE = [
     'package-lock.json',
     'next-env.d.ts',
     'test-results',
-    'playwright-report'
+    'playwright-report',
+    'blob-report'
 ]
 
 /** De pakketten (altijd de laatste versie). */

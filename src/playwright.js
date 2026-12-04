@@ -1,0 +1,213 @@
+import { existsSync } from 'node:fs'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { addScripts, writeFiles } from './files.js'
+import { LOCALES } from './frontends/nextjs-intl.js'
+
+/**
+ * Playwright, altijd en zonder vraag: de app test zelf of alles er staat (in elke taal) en of het er goed uitziet.
+ * - e2e/home.spec: per taal de juiste titel, geen fouten in de console, niets breder dan het scherm, de taalkeuze werkt
+ * - een screenshot per taal en schermgrootte in e2e/screenshots/ (ook bruikbaar voor de docs)
+ * - toHaveScreenshot: vergelijkt met de vorige keer; de CLI maakt de eerste versie bij de installatie
+ * Desktop en gsm (Pixel 7), allebei in Chromium.
+ */
+export const E2E_PORT = 3100
+
+/** De config: twee schermen, één browser, de app wordt door Playwright zelf gestart. */
+const config = webServer => `import { defineConfig, devices } from '@playwright/test'
+
+// npm run test:e2e: start de app zelf en test ze op desktop en gsm.
+// npm run test:e2e:update: neemt de huidige screenshots als nieuwe referentie (na een bewuste wijziging).
+export default defineConfig({
+    testDir: './e2e',
+    fullyParallel: true,
+    reporter: 'list',
+    use: { baseURL: 'http://localhost:${E2E_PORT}' },
+    expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01 } },
+    projects: [
+        { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+        { name: 'mobile', use: { ...devices['Pixel 7'] } }
+    ],
+    webServer: {
+        command: '${webServer}',
+        url: 'http://localhost:${E2E_PORT}',
+        reuseExistingServer: !process.env.CI,
+        timeout: 180_000
+    }
+})
+`
+
+/** De checks die elke pagina doet (JavaScript; voor TypeScript krijgen ze types). */
+const checks = typescript => `
+/** Houdt fouten in de console en ongevangen fouten van de pagina bij. */
+function watchErrors(page${typescript ? ': Page' : ''}) {
+    const errors${typescript ? ': string[]' : ''} = []
+    page.on('console', message => {
+        if (message.type() === 'error') errors.push(message.text())
+    })
+    page.on('pageerror', error => errors.push(error.message))
+    return errors
+}
+
+/** Niets mag breder zijn dan het scherm (geen horizontale scrollbalk). */
+async function expectNoOverflow(page${typescript ? ': Page' : ''}) {
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow, 'de pagina is breder dan het scherm').toBeLessThanOrEqual(0)
+}
+`
+
+/** De taalkeuze: kies Duits, herlaad, nog altijd Duits. */
+const switcherTest = title => `
+test('de taalkeuze wisselt de taal en onthoudt ze', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('combobox').selectOption('de')
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(${title})
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(${title})
+})
+`
+
+/** De test van de Next.js-app (TypeScript, de teksten komen uit messages/*.json). */
+export const nextSpec = () => `import { expect, test, type Page } from '@playwright/test'
+${LOCALES.map(locale => `import ${locale} from '../messages/${locale}.json'`).join('\n')}
+
+const MESSAGES = { ${LOCALES.join(', ')} }
+const LOCALES = Object.keys(MESSAGES) as (keyof typeof MESSAGES)[]
+${checks(true)}
+for (const locale of LOCALES) {
+    test(\`startpagina in het \${locale.toUpperCase()}\`, async ({ page, context }, testInfo) => {
+        // next-intl onthoudt de taal in de cookie NEXT_LOCALE
+        await context.addCookies([{ name: 'NEXT_LOCALE', value: locale, url: 'http://localhost:${E2E_PORT}' }])
+        const errors = watchErrors(page)
+        await page.goto('/')
+
+        await expect(page.locator('html')).toHaveAttribute('lang', locale)
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(MESSAGES[locale].home.title)
+        await expect(page.getByText(MESSAGES[locale].home.intro)).toBeVisible()
+        await expectNoOverflow(page)
+        expect(errors, 'fouten in de console').toEqual([])
+
+        await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-\${locale}.png\`, fullPage: true })
+        await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
+    })
+}
+${switcherTest('MESSAGES.de.home.title')}`
+
+/** De test van de HTML-site (JavaScript; de verwachte teksten staan erin, dezelfde als in js/i18n.js). */
+export const htmlSpec = messages => `import { expect, test } from '@playwright/test'
+
+// De verwachte teksten (dezelfde als in js/i18n.js)
+const MESSAGES = ${JSON.stringify(
+    Object.fromEntries(
+        Object.entries(messages).map(([locale, value]) => [locale, { title: value.home.title, button: value.home.button }])
+    ),
+    null,
+    4
+)}
+const LOCALES = Object.keys(MESSAGES)
+${checks(false)}
+for (const locale of LOCALES) {
+    test(\`startpagina in het \${locale.toUpperCase()}\`, async ({ page }, testInfo) => {
+        // js/i18n.js onthoudt de gekozen taal in localStorage
+        await page.addInitScript(value => localStorage.setItem('locale', value), locale)
+        const errors = watchErrors(page)
+        await page.goto('/')
+
+        await expect(page.locator('html')).toHaveAttribute('lang', locale)
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(MESSAGES[locale].title)
+        await expect(page.getByRole('button', { name: MESSAGES[locale].button })).toBeVisible()
+        await expectNoOverflow(page)
+        expect(errors, 'fouten in de console').toEqual([])
+
+        await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-\${locale}.png\`, fullPage: true })
+        await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
+    })
+}
+${switcherTest('MESSAGES.de.title')}`
+
+/** Een kleine webserver zonder pakketten voor de HTML-site (Playwright heeft een http-adres nodig). */
+export const SERVE = `// Serveert deze map op http://localhost:${E2E_PORT} (voor Playwright). Geen pakketten nodig.
+import { createServer } from 'node:http'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
+const TYPES = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css',
+    '.js': 'text/javascript',
+    '.json': 'application/json',
+    '.svg': 'image/svg+xml',
+    '.png': 'image/png',
+    '.ico': 'image/x-icon'
+}
+
+createServer(async (request, response) => {
+    const { pathname } = new URL(request.url, 'http://localhost')
+    const file = path.join(root, decodeURIComponent(pathname === '/' ? '/index.html' : pathname))
+    if (!file.startsWith(root)) return response.writeHead(403).end()
+    try {
+        const body = await readFile(file)
+        response.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' }).end(body)
+    } catch {
+        response.writeHead(404).end('Niet gevonden')
+    }
+}).listen(Number(process.env.PORT ?? ${E2E_PORT}))
+`
+
+/** De bestanden per frontend (paden vanaf ./frontend). */
+export function playwrightFiles({ frontend, messages }) {
+    if (frontend === 'nextjs')
+        return {
+            // Een productiebuild: zoals online, en zonder de knop van de dev-server in de screenshots
+            'playwright.config.ts': config(`npm run build && npm run start -- -p ${E2E_PORT}`),
+            'e2e/home.spec.ts': nextSpec()
+        }
+    return {
+        'playwright.config.mjs': config('node e2e/serve.mjs'),
+        'e2e/home.spec.mjs': htmlSpec(messages),
+        'e2e/serve.mjs': SERVE
+    }
+}
+
+/** Wat git en Prettier overslaan (rapporten en tijdelijke resultaten; de screenshots blijven, voor de docs). */
+export const PLAYWRIGHT_IGNORE = ['test-results', 'playwright-report', 'blob-report']
+
+/** Zet de rapporten in .gitignore (maakt die aan als hij er nog niet is). */
+async function ignoreInGit(root) {
+    const file = path.join(root, '.gitignore')
+    const content = existsSync(file) ? await fs.readFile(file, 'utf8') : ''
+    const lines = content.split(/\r?\n/).map(line => line.trim().replace(/^\/|\/$/g, ''))
+    const missing = PLAYWRIGHT_IGNORE.filter(name => !lines.includes(name))
+    if (!missing.length) return
+    const prefix = content && !content.endsWith('\n') ? '\n' : ''
+    const block = ['# Playwright', ...missing.map(name => `/${name}/`)].join('\n')
+    await fs.writeFile(file, `${content}${prefix}\n${block}\n`)
+}
+
+/**
+ * De stappen: installeren (pakket + Chromium) en de test schrijven, en als allerlaatste een zelftest die meteen de
+ * eerste referentie-screenshots maakt.
+ */
+export function playwrightSteps({ root, frontend, messages, exec }) {
+    return {
+        install: {
+            title: 'Playwright installeren (tests + Chromium)',
+            run: async () => {
+                await exec('npm', ['install', '--save-dev', '@playwright/test@latest'], { cwd: root })
+                await exec('npx', ['playwright', 'install', 'chromium'], { cwd: root })
+                await writeFiles(root, playwrightFiles({ frontend, messages }))
+                await ignoreInGit(root)
+                await addScripts(root, {
+                    'test:e2e': 'playwright test',
+                    'test:e2e:update': 'playwright test --update-snapshots'
+                })
+            }
+        },
+        selftest: {
+            title: 'Zelftest: elke taal, desktop en gsm, met screenshots',
+            run: () => exec('npx', ['playwright', 'test', '--update-snapshots=missing'], { cwd: root })
+        }
+    }
+}

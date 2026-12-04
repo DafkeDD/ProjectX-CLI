@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createArgs, nextjs, tailwindPackages } from '../src/frontends/nextjs.js'
@@ -35,8 +35,10 @@ test('de stap roept npx create-next-app aan in de projectmap', async () => {
             [
                 'Next.js installeren in ./frontend (Plain CSS)',
                 'next-intl installeren (EN, NL, FR, DE)',
+                'Playwright installeren (tests + Chromium)',
                 'Prettier installeren en instellen',
-                'Alles formatteren met Prettier'
+                'Alles formatteren met Prettier',
+                'Zelftest: elke taal, desktop en gsm, met screenshots'
             ]
         )
         await steps[0].run()
@@ -55,7 +57,7 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
         const exec = async (cmd, args, options) => {
             calls.push({ cmd, args, options })
             // doet alsof create-next-app de frontend maakte
-            if (cmd === 'npx') {
+            if (cmd === 'npx' && args.includes('create-next-app@latest')) {
                 mkdirSync(path.join(dir, 'frontend'))
                 writeFileSync(
                     path.join(dir, 'frontend', 'package.json'),
@@ -76,8 +78,11 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
                 `npx ${createArgs({ styling: 'tailwind' }).join(' ')}`,
                 'npm install @tailwindcss/turbopack@latest tailwindcss@latest',
                 'npm install next-intl@latest',
+                'npm install --save-dev @playwright/test@latest',
+                'npx playwright install chromium',
                 'npm install --save-dev prettier@latest prettier-plugin-tailwindcss@latest',
-                'npm run format'
+                'npm run format',
+                'npx playwright test --update-snapshots=missing'
             ]
         )
         assert.ok(calls.slice(1).every(call => call.options.cwd === root))
@@ -85,6 +90,8 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
         assert.deepEqual(prettierrc.plugins, ['prettier-plugin-tailwindcss'])
         const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
         assert.equal(pkg.scripts.format, 'prettier --write .')
+        assert.equal(pkg.scripts['test:e2e'], 'playwright test')
+        assert.ok(existsSync(path.join(root, 'e2e/home.spec.ts')))
     } finally {
         rmSync(dir, { recursive: true, force: true })
     }

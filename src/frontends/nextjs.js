@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { playwrightSteps } from '../playwright.js'
 import { prettierSteps } from '../prettier.js'
 import { askUi, UI_PRETTIER_IGNORE, uiStep } from '../projectx-ui.js'
 import { intlStep } from './nextjs-intl.js'
@@ -60,6 +61,7 @@ export const nextjs = {
         const root = path.join(projectDir, DIR)
         const tailwind = answers.styling === 'tailwind'
         const prettier = prettierSteps({ root, tailwind, exec, ignore: answers.ui ? UI_PRETTIER_IGNORE : [] })
+        const playwright = playwrightSteps({ root, frontend: 'nextjs', exec })
         return [
             {
                 title: `Next.js installeren in ./${DIR} (${STYLING[answers.styling].label})`,
@@ -86,9 +88,12 @@ export const nextjs = {
             // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website
             intlStep({ root, tailwind, exec }),
             ...(answers.ui ? [uiStep({ root, tailwind, exec, fetch })] : []),
+            playwright.install,
             prettier.install,
-            // Altijd als laatste: alles wat hierboven gemaakt werd in de stijl van Prettier
-            prettier.format
+            // Alles wat hierboven gemaakt werd in de stijl van Prettier
+            prettier.format,
+            // Altijd als laatste: de app test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
+            playwright.selftest
         ]
     },
 
@@ -96,6 +101,7 @@ export const nextjs = {
         stylingLine(answers),
         'Talen: EN, NL, FR, DE (next-intl)',
         'Prettier: ingesteld',
+        'Playwright: npm run test:e2e (screenshots in e2e/screenshots)',
         `ProjectX UI: ${answers.ui ? 'alle componenten in src/components/ui' : 'niet geïnstalleerd'}`
     ],
 
