@@ -44,9 +44,10 @@ export async function main({
 
     log(`\n${pc.green('✔')} ${frontend.label} geïnstalleerd in ${pc.bold('./' + frontend.dir)}`)
     for (const line of frontend.summary?.(answers) ?? []) log(`${pc.green('✔')} ${line}`)
-    if (frontend.next?.length) {
+    const next = typeof frontend.next === 'function' ? frontend.next(answers) : (frontend.next ?? [])
+    if (next.length) {
         log(pc.dim('\nStarten:'))
-        for (const line of frontend.next) log(pc.dim('  ' + line))
+        for (const line of next) log(pc.dim('  ' + line))
     }
     log('')
     return { frontend, answers }

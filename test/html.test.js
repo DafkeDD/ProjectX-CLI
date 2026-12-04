@@ -1,0 +1,74 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { files, html } from '../src/frontends/html.js'
+
+const temp = () => mkdtempSync(path.join(tmpdir(), 'projectx-html-'))
+
+test('plain CSS: index.html, css/style.css en js/main.js, geen package.json', () => {
+    const all = files({ styling: 'css' })
+    assert.deepEqual(Object.keys(all).sort(), ['css/style.css', 'index.html', 'js/main.js'])
+    assert.match(all['index.html'], /href="css\/style.css"/)
+    assert.match(all['index.html'], /src="js\/main.js"/)
+    assert.doesNotMatch(all['index.html'], /class=/)
+})
+
+test('Tailwind: src/input.css en de scripts van de Tailwind CLI', () => {
+    const all = files({ styling: 'tailwind' })
+    assert.equal(all['src/input.css'], '@import "tailwindcss";\n')
+    assert.ok(!('css/style.css' in all), 'de CSS wordt gebouwd, niet meegeleverd')
+    const pkg = JSON.parse(all['package.json'])
+    assert.match(pkg.scripts.build, /tailwindcss -i \.\/src\/input\.css -o \.\/css\/style\.css/)
+    assert.match(pkg.scripts.dev, /--watch/)
+    assert.match(all['index.html'], /class="/)
+})
+
+test('plain CSS: één stap, schrijft de bestanden, geen commando', async () => {
+    const dir = temp()
+    try {
+        let called = false
+        const steps = html.steps({ projectDir: dir, answers: { styling: 'css' }, exec: async () => (called = true) })
+        assert.equal(steps.length, 1)
+        await steps[0].run()
+        assert.equal(called, false)
+        for (const rel of ['index.html', 'css/style.css', 'js/main.js'])
+            assert.ok(existsSync(path.join(dir, 'frontend', rel)), rel)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('Tailwind: installeert tailwindcss en @tailwindcss/cli op @latest en bouwt de CSS', async () => {
+    const dir = temp()
+    try {
+        const calls = []
+        const steps = html.steps({
+            projectDir: dir,
+            answers: { styling: 'tailwind' },
+            exec: async (cmd, args, options) => calls.push({ cmd, args, cwd: options.cwd })
+        })
+        assert.equal(steps.length, 3)
+        for (const step of steps) await step.run()
+        const root = path.join(dir, 'frontend')
+        assert.deepEqual(calls, [
+            { cmd: 'npm', args: ['install', '--save-dev', 'tailwindcss@latest', '@tailwindcss/cli@latest'], cwd: root },
+            { cmd: 'npm', args: ['run', 'build'], cwd: root }
+        ])
+        assert.ok(readFileSync(path.join(root, 'package.json'), 'utf8').includes('"build"'))
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('een bestaande ./frontend wordt nooit overschreven', async () => {
+    const dir = temp()
+    try {
+        mkdirSync(path.join(dir, 'frontend'))
+        const [step] = html.steps({ projectDir: dir, answers: { styling: 'css' }, exec: async () => {} })
+        await assert.rejects(step.run(), /bestaat al/)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})

@@ -19,14 +19,24 @@ function fakePrompts(answers) {
 const FRONTEND = 'Welke frontend wil je installeren?'
 const STYLING = 'Plain CSS of Tailwind?'
 
-test('de eerste vraag is welke frontend, met alleen Next.js', async () => {
+test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
     const prompts = fakePrompts({ [FRONTEND]: 'nextjs', [STYLING]: 'tailwind' })
     await main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: () => {} })
     assert.equal(prompts.asked[0].message, FRONTEND)
     assert.deepEqual(
         prompts.asked[0].choices.map(choice => choice.value),
-        ['nextjs']
+        ['nextjs', 'html']
     )
+})
+
+test('na HTML komt ook de vraag plain CSS of Tailwind', async () => {
+    const prompts = fakePrompts({ [FRONTEND]: 'html', [STYLING]: 'css' })
+    const lines = []
+    const result = await main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: line => lines.push(line) })
+    assert.equal(prompts.asked[1].message, STYLING)
+    assert.equal(result.frontend, frontends.html)
+    assert.equal(result.answers.styling, 'css')
+    assert.ok(lines.some(line => line.includes('index.html')))
 })
 
 test('na de frontend komt de vraag plain CSS of Tailwind', async () => {

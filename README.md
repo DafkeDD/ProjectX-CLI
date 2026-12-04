@@ -45,10 +45,14 @@ Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:Daf
 
 ## Structuur
 
-De wizard vraagt eerst welke frontend je wilt installeren (voorlopig alleen Next.js), en daarna plain CSS of Tailwind
-CSS. Daarna installeert hij Next.js in **`./frontend`** van de map waarin je hem start (`create-next-app@latest`:
-TypeScript, App Router, `src/`, ESLint). Met Tailwind komen alle Tailwind-pakketten op de laatste versie. Een bestaande
-`./frontend` wordt nooit overschreven. Daarna: `cd frontend` en `npm run dev`.
+De wizard vraagt eerst welke frontend je wilt installeren, en daarna plain CSS of Tailwind CSS (altijd de laatste
+versie). De frontend komt altijd in **`./frontend`** van de map waarin je hem start; een bestaande `./frontend` wordt
+nooit overschreven.
+
+| Frontend    | Wat je krijgt                                                                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Next.js** | `create-next-app@latest`: TypeScript, App Router, `src/`, ESLint. Starten: `cd frontend`, `npm run dev`.                                                                                                     |
+| **HTML**    | `index.html`, `css/style.css`, `js/main.js`, zonder framework. Plain CSS: geen pakketten, open `index.html`. Tailwind: de Tailwind CLI bouwt `src/input.css` naar `css/style.css` (`npm run dev` houdt die bij). |
 
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
