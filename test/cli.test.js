@@ -36,6 +36,9 @@ test('een onbekend commando geeft de hulp en exit code 1', () => {
 test('zonder argument start de wizard', async () => {
     const { main } = await import('../src/index.js')
     const lines = []
-    await main({ projectDir: 'X:/test', execute: async () => {}, prompts: { select: async ({ message }) => (message.startsWith('Welke frontend') ? 'nextjs' : 'tailwind') }, log: line => lines.push(line) })
+    await main({ projectDir: 'X:/test', execute: async () => {}, prompts: {
+            select: async ({ message }) =>
+                message.startsWith('Welke frontend') ? 'nextjs' : message.startsWith('ProjectX UI') ? 'no' : 'tailwind'
+        }, log: line => lines.push(line) })
     assert.ok(lines.some(line => line.includes('X:/test')))
 })

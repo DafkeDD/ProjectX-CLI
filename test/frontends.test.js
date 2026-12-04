@@ -18,10 +18,17 @@ function fakePrompts(answers) {
 
 const FRONTEND = 'Welke frontend wil je installeren?'
 const STYLING = 'Plain CSS of Tailwind?'
+const UI = 'ProjectX UI installeren?'
+
+const run = (answers, lines = []) => {
+    const prompts = fakePrompts(answers)
+    return main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: line => lines.push(line) }).then(
+        result => ({ ...result, asked: prompts.asked.map(item => item.message), prompts, lines })
+    )
+}
 
 test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
-    const prompts = fakePrompts({ [FRONTEND]: 'nextjs', [STYLING]: 'tailwind' })
-    await main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: () => {} })
+    const { prompts } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'tailwind', [UI]: 'no' })
     assert.equal(prompts.asked[0].message, FRONTEND)
     assert.deepEqual(
         prompts.asked[0].choices.map(choice => choice.value),
@@ -29,42 +36,42 @@ test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
     )
 })
 
-test('na HTML komt ook de vraag plain CSS of Tailwind', async () => {
-    const prompts = fakePrompts({ [FRONTEND]: 'html', [STYLING]: 'css' })
-    const lines = []
-    const result = await main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: line => lines.push(line) })
-    assert.equal(prompts.asked[1].message, STYLING)
-    assert.equal(result.frontend, frontends.html)
-    assert.equal(result.answers.styling, 'css')
-    assert.ok(lines.some(line => line.includes('index.html')))
-})
-
-test('na de frontend komt de vraag plain CSS of Tailwind', async () => {
-    const prompts = fakePrompts({ [FRONTEND]: 'nextjs', [STYLING]: 'css' })
-    await main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: () => {} })
-    assert.equal(prompts.asked.length, 2)
-    assert.equal(prompts.asked[1].message, STYLING)
+test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee', async () => {
+    const { prompts, asked } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [UI]: 'yes' })
+    assert.deepEqual(asked, [FRONTEND, STYLING, UI])
     assert.deepEqual(
         prompts.asked[1].choices.map(choice => choice.value),
         ['tailwind', 'css']
     )
     assert.match(prompts.asked[1].choices[0].name, /laatste versie/)
+    assert.deepEqual(
+        prompts.asked[2].choices.map(choice => choice.value),
+        ['yes', 'no']
+    )
+})
+
+test('HTML: geen ProjectX UI-vraag (de projectx-ui CLI kopieert React-componenten)', async () => {
+    const lines = []
+    const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css' }, lines)
+    assert.deepEqual(result.asked, [FRONTEND, STYLING])
+    assert.equal(result.frontend, frontends.html)
+    assert.equal(result.answers.styling, 'css')
+    assert.ok(lines.some(line => line.includes('index.html')))
 })
 
 test('de keuzes worden teruggegeven en gemeld', async () => {
-    for (const [styling, label] of [
-        ['tailwind', 'Tailwind CSS'],
-        ['css', 'Plain CSS']
+    for (const [styling, label, ui] of [
+        ['tailwind', 'Tailwind CSS', 'yes'],
+        ['css', 'Plain CSS', 'no']
     ]) {
         const lines = []
-        const result = await main({
-            projectDir: 'X:/test', execute: async () => {},
-            prompts: fakePrompts({ [FRONTEND]: 'nextjs', [STYLING]: styling }),
-            log: line => lines.push(line)
-        })
+        const result = await run({ [FRONTEND]: 'nextjs', [STYLING]: styling, [UI]: ui }, lines)
         assert.equal(result.frontend, frontends.nextjs)
         assert.equal(result.answers.styling, styling)
+        assert.equal(result.answers.ui, ui === 'yes')
         assert.ok(lines.some(line => line.includes('Next.js')))
         assert.ok(lines.some(line => line.includes(label)))
+        assert.ok(lines.some(line => line.includes('EN, NL, FR, DE')))
+        assert.ok(lines.some(line => line.includes(ui === 'yes' ? 'src/components/ui' : 'niet geïnstalleerd')))
     }
 })

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { prettierSteps } from '../prettier.js'
+import { askUi, UI_PRETTIER_IGNORE, uiStep } from '../projectx-ui.js'
 import { intlStep } from './nextjs-intl.js'
 import { run } from '../runner.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
@@ -50,12 +51,15 @@ export const nextjs = {
     dir: DIR,
 
     async ask({ prompts }) {
-        return { styling: await askStyling(prompts) }
+        const styling = await askStyling(prompts)
+        const ui = await askUi(prompts)
+        return { styling, ui }
     },
 
-    steps({ projectDir, answers, exec = run }) {
+    steps({ projectDir, answers, exec = run, fetch }) {
         const root = path.join(projectDir, DIR)
-        const prettier = prettierSteps({ root, tailwind: answers.styling === 'tailwind', exec })
+        const tailwind = answers.styling === 'tailwind'
+        const prettier = prettierSteps({ root, tailwind, exec, ignore: answers.ui ? UI_PRETTIER_IGNORE : [] })
         return [
             {
                 title: `Next.js installeren in ./${DIR} (${STYLING[answers.styling].label})`,
@@ -80,14 +84,20 @@ export const nextjs = {
                   ]
                 : []),
             // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website
-            intlStep({ root, tailwind: answers.styling === 'tailwind', exec }),
+            intlStep({ root, tailwind, exec }),
+            ...(answers.ui ? [uiStep({ root, tailwind, exec, fetch })] : []),
             prettier.install,
             // Altijd als laatste: alles wat hierboven gemaakt werd in de stijl van Prettier
             prettier.format
         ]
     },
 
-    summary: answers => [stylingLine(answers)],
+    summary: answers => [
+        stylingLine(answers),
+        'Talen: EN, NL, FR, DE (next-intl)',
+        'Prettier: ingesteld',
+        `ProjectX UI: ${answers.ui ? 'alle componenten in src/components/ui' : 'niet geïnstalleerd'}`
+    ],
 
     next: [`cd ${DIR}`, 'npm run dev', 'open http://localhost:3000']
 }

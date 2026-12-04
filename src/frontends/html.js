@@ -191,7 +191,7 @@ export const html = {
         ]
     },
 
-    summary: answers => [stylingLine(answers)],
+    summary: answers => [stylingLine(answers), 'Talen: EN, NL, FR, DE (js/i18n.js)', 'Prettier: ingesteld'],
 
     next: answers =>
         answers.styling === 'tailwind'
