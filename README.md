@@ -45,7 +45,8 @@ Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:Daf
 
 ## Structuur
 
-De wizard vraagt nu als eerste welke frontend je wilt installeren (voorlopig alleen Next.js).
+De wizard vraagt nu als eerste welke frontend je wilt installeren (voorlopig alleen Next.js), en daarna plain CSS of
+Tailwind CSS (altijd de laatste versie).
 
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
