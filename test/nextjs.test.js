@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createArgs, nextjs, tailwindPackages } from '../src/frontends/nextjs.js'
@@ -30,7 +30,14 @@ test('de stap roept npx create-next-app aan in de projectmap', async () => {
             answers: { styling: 'css' },
             exec: async (cmd, args, options) => calls.push({ cmd, args, options })
         })
-        assert.equal(steps.length, 1)
+        assert.deepEqual(
+            steps.map(step => step.title),
+            [
+                'Next.js installeren in ./frontend (Plain CSS)',
+                'Prettier installeren en instellen',
+                'Alles formatteren met Prettier'
+            ]
+        )
         await steps[0].run()
         assert.equal(calls[0].cmd, 'npx')
         assert.deepEqual(calls[0].args, createArgs({ styling: 'css' }))
@@ -59,11 +66,22 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
             }
         }
         const steps = nextjs.steps({ projectDir: dir, answers: { styling: 'tailwind' }, exec })
-        assert.equal(steps.length, 2)
         for (const step of steps) await step.run()
-        assert.equal(calls[1].cmd, 'npm')
-        assert.deepEqual(calls[1].args, ['install', '@tailwindcss/turbopack@latest', 'tailwindcss@latest'])
-        assert.equal(calls[1].options.cwd, path.join(dir, 'frontend'))
+        const root = path.join(dir, 'frontend')
+        assert.deepEqual(
+            calls.map(call => [call.cmd, ...call.args].join(' ')),
+            [
+                `npx ${createArgs({ styling: 'tailwind' }).join(' ')}`,
+                'npm install @tailwindcss/turbopack@latest tailwindcss@latest',
+                'npm install --save-dev prettier@latest prettier-plugin-tailwindcss@latest',
+                'npm run format'
+            ]
+        )
+        assert.ok(calls.slice(1).every(call => call.options.cwd === root))
+        const prettierrc = JSON.parse(readFileSync(path.join(root, '.prettierrc'), 'utf8'))
+        assert.deepEqual(prettierrc.plugins, ['prettier-plugin-tailwindcss'])
+        const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+        assert.equal(pkg.scripts.format, 'prettier --write .')
     } finally {
         rmSync(dir, { recursive: true, force: true })
     }

@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { prettierSteps } from '../prettier.js'
 import { run } from '../runner.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
@@ -52,6 +53,8 @@ export const nextjs = {
     },
 
     steps({ projectDir, answers, exec = run }) {
+        const root = path.join(projectDir, DIR)
+        const prettier = prettierSteps({ root, tailwind: answers.styling === 'tailwind', exec })
         return [
             {
                 title: `Next.js installeren in ./${DIR} (${STYLING[answers.styling].label})`,
@@ -68,14 +71,16 @@ export const nextjs = {
                       {
                           title: 'Tailwind CSS naar de laatste versie',
                           run: async () => {
-                              const root = path.join(projectDir, DIR)
                               const packages = tailwindPackages(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')))
                               if (packages.length)
                                   await exec('npm', ['install', ...packages.map(name => `${name}@latest`)], { cwd: root })
                           }
                       }
                   ]
-                : [])
+                : []),
+            prettier.install,
+            // Altijd als laatste: alles wat hierboven gemaakt werd in de stijl van Prettier
+            prettier.format
         ]
     },
 

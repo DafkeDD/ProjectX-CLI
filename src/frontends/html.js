@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
-import fs from 'node:fs/promises'
 import path from 'node:path'
+import { writeFiles } from '../files.js'
+import { prettierSteps } from '../prettier.js'
 import { run } from '../runner.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
@@ -90,16 +91,21 @@ document.getElementById('hello')?.addEventListener('click', () => {
 })
 `
 
-/** De package.json van de Tailwind-variant: alleen de scripts, de pakketten komen met npm install @latest. */
-const packageJson = () =>
+/**
+ * De package.json: altijd (voor Prettier en de tests), met Tailwind ook de scripts van de Tailwind CLI.
+ * De pakketten zelf komen er met npm install @latest bij.
+ */
+const packageJson = ({ tailwind }) =>
     JSON.stringify(
         {
             name: 'frontend',
             private: true,
-            scripts: {
-                build: 'tailwindcss -i ./src/input.css -o ./css/style.css --minify',
-                dev: 'tailwindcss -i ./src/input.css -o ./css/style.css --watch'
-            }
+            scripts: tailwind
+                ? {
+                      build: 'tailwindcss -i ./src/input.css -o ./css/style.css --minify',
+                      dev: 'tailwindcss -i ./src/input.css -o ./css/style.css --watch'
+                  }
+                : {}
         },
         null,
         4
@@ -111,13 +117,9 @@ export function files({ styling }) {
     return {
         'index.html': page({ tailwind }),
         'js/main.js': JS,
-        ...(tailwind
-            ? {
-                  'src/input.css': '@import "tailwindcss";\n',
-                  'package.json': packageJson(),
-                  '.gitignore': 'node_modules\n'
-              }
-            : { 'css/style.css': CSS })
+        'package.json': packageJson({ tailwind }),
+        '.gitignore': 'node_modules\n',
+        ...(tailwind ? { 'src/input.css': '@import "tailwindcss";\n' } : { 'css/style.css': CSS })
     }
 }
 
@@ -133,6 +135,9 @@ export const html = {
 
     steps({ projectDir, answers, exec = run }) {
         const root = path.join(projectDir, DIR)
+        const tailwind = answers.styling === 'tailwind'
+        // Met Tailwind is css/style.css gebouwd (geminificeerd): niet formatteren
+        const prettier = prettierSteps({ root, tailwind, exec, ignore: tailwind ? ['css/style.css'] : [] })
         return [
             {
                 title: `HTML-site maken in ./${DIR} (${STYLING[answers.styling].label})`,
@@ -140,13 +145,10 @@ export const html = {
                     // Nooit over een bestaande frontend heen
                     if (existsSync(root))
                         throw new Error(`./${DIR} bestaat al in ${projectDir}: verwijder of hernoem die map eerst.`)
-                    for (const [rel, content] of Object.entries(files(answers))) {
-                        await fs.mkdir(path.dirname(path.join(root, rel)), { recursive: true })
-                        await fs.writeFile(path.join(root, rel), content)
-                    }
+                    await writeFiles(root, files(answers))
                 }
             },
-            ...(answers.styling === 'tailwind'
+            ...(tailwind
                 ? [
                       {
                           title: 'Tailwind CSS installeren (laatste versie)',
@@ -154,9 +156,14 @@ export const html = {
                               exec('npm', ['install', '--save-dev', 'tailwindcss@latest', '@tailwindcss/cli@latest'], {
                                   cwd: root
                               })
-                      },
-                      { title: 'CSS bouwen (css/style.css)', run: () => exec('npm', ['run', 'build'], { cwd: root }) }
+                      }
                   ]
+                : []),
+            prettier.install,
+            // Altijd als laatste: eerst formatteren (de Tailwind-plugin sorteert de classes), dan de CSS bouwen
+            prettier.format,
+            ...(tailwind
+                ? [{ title: 'CSS bouwen (css/style.css)', run: () => exec('npm', ['run', 'build'], { cwd: root }) }]
                 : [])
         ]
     },

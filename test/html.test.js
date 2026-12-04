@@ -7,9 +7,10 @@ import { files, html } from '../src/frontends/html.js'
 
 const temp = () => mkdtempSync(path.join(tmpdir(), 'projectx-html-'))
 
-test('plain CSS: index.html, css/style.css en js/main.js, geen package.json', () => {
+test('plain CSS: index.html, css/style.css, js/main.js en een package.json zonder pakketten', () => {
     const all = files({ styling: 'css' })
-    assert.deepEqual(Object.keys(all).sort(), ['css/style.css', 'index.html', 'js/main.js'])
+    assert.deepEqual(Object.keys(all).sort(), ['.gitignore', 'css/style.css', 'index.html', 'js/main.js', 'package.json'])
+    assert.deepEqual(JSON.parse(all['package.json']).scripts, {})
     assert.match(all['index.html'], /href="css\/style.css"/)
     assert.match(all['index.html'], /src="js\/main.js"/)
     assert.doesNotMatch(all['index.html'], /class=/)
@@ -25,16 +26,21 @@ test('Tailwind: src/input.css en de scripts van de Tailwind CLI', () => {
     assert.match(all['index.html'], /class="/)
 })
 
-test('plain CSS: één stap, schrijft de bestanden, geen commando', async () => {
+test('plain CSS: schrijft de bestanden, daarna alleen Prettier (zonder Tailwind-plugin)', async () => {
     const dir = temp()
     try {
-        let called = false
-        const steps = html.steps({ projectDir: dir, answers: { styling: 'css' }, exec: async () => (called = true) })
-        assert.equal(steps.length, 1)
-        await steps[0].run()
-        assert.equal(called, false)
-        for (const rel of ['index.html', 'css/style.css', 'js/main.js'])
+        const calls = []
+        const steps = html.steps({
+            projectDir: dir,
+            answers: { styling: 'css' },
+            exec: async (cmd, args) => calls.push([cmd, ...args].join(' '))
+        })
+        for (const step of steps) await step.run()
+        assert.deepEqual(calls, ['npm install --save-dev prettier@latest', 'npm run format'])
+        for (const rel of ['index.html', 'css/style.css', 'js/main.js', '.prettierrc', '.prettierignore'])
             assert.ok(existsSync(path.join(dir, 'frontend', rel)), rel)
+        const prettierrc = JSON.parse(readFileSync(path.join(dir, 'frontend', '.prettierrc'), 'utf8'))
+        assert.equal(prettierrc.plugins, undefined)
     } finally {
         rmSync(dir, { recursive: true, force: true })
     }
@@ -49,14 +55,21 @@ test('Tailwind: installeert tailwindcss en @tailwindcss/cli op @latest en bouwt 
             answers: { styling: 'tailwind' },
             exec: async (cmd, args, options) => calls.push({ cmd, args, cwd: options.cwd })
         })
-        assert.equal(steps.length, 3)
         for (const step of steps) await step.run()
         const root = path.join(dir, 'frontend')
         assert.deepEqual(calls, [
             { cmd: 'npm', args: ['install', '--save-dev', 'tailwindcss@latest', '@tailwindcss/cli@latest'], cwd: root },
+            {
+                cmd: 'npm',
+                args: ['install', '--save-dev', 'prettier@latest', 'prettier-plugin-tailwindcss@latest'],
+                cwd: root
+            },
+            { cmd: 'npm', args: ['run', 'format'], cwd: root },
             { cmd: 'npm', args: ['run', 'build'], cwd: root }
         ])
         assert.ok(readFileSync(path.join(root, 'package.json'), 'utf8').includes('"build"'))
+        // de gebouwde CSS wordt nooit geformatteerd
+        assert.match(readFileSync(path.join(root, '.prettierignore'), 'utf8'), /^css\/style\.css$/m)
     } finally {
         rmSync(dir, { recursive: true, force: true })
     }
