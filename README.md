@@ -45,9 +45,23 @@ Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:Daf
 
 ## Structuur
 
-De wizard vraagt eerst welke frontend je wilt installeren, en daarna plain CSS of Tailwind CSS (altijd de laatste
-versie). De frontend komt altijd in **`./frontend`** van de map waarin je hem start; een bestaande `./frontend` wordt
-nooit overschreven.
+De wizard vraagt eerst welke frontend je wilt installeren, daarna plain CSS of Tailwind CSS (altijd de laatste versie)
+en bij Next.js of je ProjectX UI wilt. De frontend komt altijd in **`./frontend`** van de map waarin je hem start; een
+bestaande `./frontend` wordt nooit overschreven.
+
+Altijd, zonder te vragen:
+
+- **Vier talen**: EN, NL, FR, DE (standaard NL), met een taalkeuze op de pagina. Next.js via `next-intl` (teksten in
+  `messages/*.json`), HTML via `js/i18n.js`.
+- **Prettier** met de vaste instellingen (4 spaties, enkele quotes, geen puntkomma's, 120 tekens; met Tailwind de
+  plugin die de classes sorteert). `npm run format` en `npm run format:check`.
+- **Playwright**: `npm run test:e2e` start de app en controleert elke taal op desktop en gsm (juiste titel, geen fouten
+  in de console, niets breder dan het scherm, de taalkeuze werkt). Screenshots in `e2e/screenshots/`; wijkt de pagina
+  af van de vorige keer, dan faalt de test (`npm run test:e2e:update` na een bewuste wijziging). De CLI draait die test
+  als laatste stap zelf.
+
+**ProjectX UI** (alleen Next.js, de CLI daarvan kopieert React-componenten): alle componenten van de laatste release
+van [ProjectX UI](https://github.com/DafkeDD/ProjectX-UI) in `src/components/ui`, gekoppeld in `globals.css`.
 
 | Frontend    | Wat je krijgt                                                                                                                                                                                                |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -59,7 +73,10 @@ bin/cli.js            # voordeur: leest het argument en start het juiste command
 src/index.js          # de wizard (vragen en verloop)
 src/prompts.js        # de vragen (laag rond @inquirer/prompts)
 src/runner.js         # voert commando's (npx, npm) stil uit
-src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend
+src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend (+ talen)
+src/prettier.js       # Prettier-instellingen en -stappen
+src/playwright.js     # de Playwright-config, de test per taal en de zelftest
+src/projectx-ui.js    # ProjectX UI uit de laatste GitHub-release
 scripts/run-tests.mjs # draait alle tests in ./test
 test/                 # tests (node:test)
 ```
