@@ -3,9 +3,10 @@
  * taal van de browser, en een keuze die bewaard blijft (localStorage). Zonder pakketten en zonder server: de teksten
  * staan in js/i18n.js zelf, zodat index.html ook rechtstreeks uit de map (file://) werkt.
  *
- * In de HTML: data-i18n="home.title" zet de tekst van dat element.
+ * In de HTML: data-i18n="home.title" zet de tekst van dat element, data-i18n-label="home.theme" zijn aria-label.
  * In JavaScript: window.i18n.t('home.hello').
  */
+import { STARTER_MESSAGES } from '../starter.js'
 import { DEFAULT_LOCALE, LANGUAGE_NAMES, LOCALES } from './nextjs-intl.js'
 
 export { DEFAULT_LOCALE, LOCALES }
@@ -18,7 +19,9 @@ export const HTML_MESSAGES = {
             intro: 'Your HTML frontend is ready, in four languages. Edit index.html and js/i18n.js to get started.',
             button: 'Click me',
             hello: 'Hello from ProjectX!',
-            language: 'Language'
+            language: 'Language',
+            docs: 'MDN web docs',
+            ...STARTER_MESSAGES.en
         }
     },
     nl: {
@@ -28,7 +31,9 @@ export const HTML_MESSAGES = {
             intro: 'Je HTML-frontend staat klaar, in vier talen. Pas index.html en js/i18n.js aan om te beginnen.',
             button: 'Klik mij',
             hello: 'Hallo vanuit ProjectX!',
-            language: 'Taal'
+            language: 'Taal',
+            docs: 'MDN-documentatie',
+            ...STARTER_MESSAGES.nl
         }
     },
     fr: {
@@ -38,7 +43,9 @@ export const HTML_MESSAGES = {
             intro: 'Votre frontend HTML est prêt, en quatre langues. Modifiez index.html et js/i18n.js pour commencer.',
             button: 'Cliquez-moi',
             hello: 'Bonjour de ProjectX !',
-            language: 'Langue'
+            language: 'Langue',
+            docs: 'Documentation MDN',
+            ...STARTER_MESSAGES.fr
         }
     },
     de: {
@@ -48,7 +55,9 @@ export const HTML_MESSAGES = {
             intro: 'Dein HTML-Frontend ist bereit, in vier Sprachen. Bearbeite index.html und js/i18n.js, um loszulegen.',
             button: 'Klick mich',
             hello: 'Hallo von ProjectX!',
-            language: 'Sprache'
+            language: 'Sprache',
+            docs: 'MDN-Dokumentation',
+            ...STARTER_MESSAGES.de
         }
     }
 }
@@ -86,6 +95,12 @@ function apply() {
     document.documentElement.lang = locale
     document.title = t('metadata.title')
     for (const element of document.querySelectorAll('[data-i18n]')) element.textContent = t(element.dataset.i18n)
+    // data-i18n-label: voor knoppen en keuzelijsten zonder zichtbare tekst (schermlezer en tooltip)
+    for (const element of document.querySelectorAll('[data-i18n-label]')) {
+        const text = t(element.dataset.i18nLabel)
+        element.setAttribute('aria-label', text)
+        element.title = text
+    }
     const select = document.getElementById('language')
     if (select) select.value = locale
 }

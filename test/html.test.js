@@ -25,12 +25,27 @@ test('plain CSS: index.html, css/style.css, js/main.js en een package.json zonde
 
 test('Tailwind: src/input.css en de scripts van de Tailwind CLI', () => {
     const all = files({ styling: 'tailwind' })
-    assert.equal(all['src/input.css'], '@import "tailwindcss";\n')
+    assert.ok(all['src/input.css'].startsWith('@import "tailwindcss";\n'))
+    // dark: volgt de knop licht/donker, en de kleuren van de stijl zitten erin
+    assert.match(all['src/input.css'], /@custom-variant dark/)
+    assert.match(all['src/input.css'], /--accent: #0d9488/)
     assert.ok(!('css/style.css' in all), 'de CSS wordt gebouwd, niet meegeleverd')
     const pkg = JSON.parse(all['package.json'])
     assert.match(pkg.scripts.build, /tailwindcss -i \.\/src\/input\.css -o \.\/css\/style\.css/)
     assert.match(pkg.scripts.dev, /--watch/)
     assert.match(all['index.html'], /class="/)
+})
+
+test('de stijl: lettertype, kleuren in licht en donker, en de knop licht/donker', () => {
+    const all = files({ styling: 'css', palette: 'oceaan' })
+    assert.match(all['index.html'], /data-palette="oceaan"/)
+    assert.ok(all['index.html'].includes('family=Plus+Jakarta+Sans'))
+    assert.match(all['index.html'], /data-testid="theme-toggle"/)
+    // het script dat licht/donker zet staat in <head>, vóór de pagina getekend wordt
+    assert.ok(all['index.html'].indexOf('lui-theme') < all['index.html'].indexOf('<body>'))
+    assert.match(all['css/style.css'], /--accent: #2563eb/)
+    assert.match(all['css/style.css'], /:root\[data-theme='dark'\] \{[^}]*--accent: #60a5fa/)
+    assert.ok(all['js/main.js'].includes("localStorage.setItem('lui-theme'"))
 })
 
 test('plain CSS: schrijft de bestanden, daarna alleen Prettier (zonder Tailwind-plugin)', async () => {

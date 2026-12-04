@@ -6,6 +6,8 @@ import { prettierSteps } from '../prettier.js'
 import { timed } from '../progress.js'
 import { run } from '../runner.js'
 import { HTML_MESSAGES, I18N_JS } from './html-intl.js'
+import { askPalette, findPalette, fontLink, PALETTES, styleLine, TAILWIND_THEME, THEME_SCRIPT, THEME_STORAGE_KEY, themeCss } from '../palettes.js'
+import { BASE_CSS, ICONS, starterCss } from '../starter.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
 /**
@@ -16,102 +18,76 @@ import { STYLING, askStyling, stylingLine } from './styling.js'
 
 const DIR = 'frontend'
 
-const page = ({ tailwind }) => `<!doctype html>
-<html lang="nl">
+const icon = (inner, className) =>
+    `<svg${className ? ` class="${className}"` : ''} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
+
+/** De startpagina: één kaart in het midden met de titel, de taal, licht/donker en twee knoppen. */
+const page = ({ palette }) => `<!doctype html>
+<html lang="nl" data-palette="${palette}">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <title>ProjectX</title>
+        <!-- De stijl ${findPalette(palette).label}: lettertype en kleuren (licht en donker) -->
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link rel="stylesheet" href="${fontLink(palette)}" />
         <link rel="stylesheet" href="css/style.css" />
+        <!-- Licht of donker vóór de pagina getekend wordt: de bewaarde keuze, anders die van het systeem -->
+        <script>
+            ${THEME_SCRIPT}
+        </script>
         <!-- Eerst de talen (vult alle data-i18n in), dan je eigen code -->
         <script src="js/i18n.js" defer></script>
         <script src="js/main.js" defer></script>
     </head>
-    <body${tailwind ? ' class="min-h-screen bg-zinc-50 text-zinc-900 antialiased"' : ''}>
-        <main${tailwind ? ' class="mx-auto max-w-2xl px-6 py-24"' : ''}>
-            <h1 data-i18n="home.title"${tailwind ? ' class="text-4xl font-bold tracking-tight"' : ''}>Welkom bij ProjectX</h1>
-            <p data-i18n="home.intro"${tailwind ? ' class="mt-4 text-lg text-zinc-600"' : ''}></p>
-            <button id="hello" type="button" data-i18n="home.button"${
-                tailwind
-                    ? ' class="mt-8 rounded-lg bg-zinc-900 px-4 py-2 font-medium text-white hover:bg-zinc-700"'
-                    : ''
-            }>Klik mij</button>
-            <label${tailwind ? ' class="mt-8 flex items-center gap-3 text-sm"' : ' class="language"'}>
-                <span data-i18n="home.language">Taal</span>
-                <select id="language"${tailwind ? ' class="rounded-lg border border-zinc-300 bg-white px-3 py-2"' : ''}></select>
-            </label>
-        </main>
+    <body>
+        <div class="page">
+            <main class="card">
+                <span class="logo" aria-hidden="true">X</span>
+                <span class="badge" data-i18n="home.badge"></span>
+                <h1 class="title" data-i18n="home.title">Welkom bij ProjectX</h1>
+                <p class="intro" data-i18n="home.intro"></p>
+
+                <!-- Taal en licht/donker -->
+                <div class="controls">
+                    <select id="language" class="select" data-i18n-label="home.language"></select>
+                    <button id="theme" type="button" class="iconButton" data-i18n-label="home.theme" data-testid="theme-toggle">
+                        ${icon(ICONS.sun, 'sun')}
+                        ${icon(ICONS.moon, 'moon')}
+                    </button>
+                </div>
+
+                <div class="buttons">
+                    <button id="hello" type="button" class="primary" data-i18n="home.button">Klik mij</button>
+                    <a class="secondary" href="https://developer.mozilla.org/" target="_blank" rel="noreferrer" data-i18n="home.docs"></a>
+                </div>
+            </main>
+            <footer class="footer" data-i18n="home.footer"></footer>
+        </div>
     </body>
 </html>
 `
 
-const CSS = `*,
-*::before,
-*::after {
-    box-sizing: border-box;
-}
-
-body {
-    margin: 0;
-    min-height: 100vh;
-    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-    background: #fafafa;
-    color: #18181b;
-}
-
-main {
-    max-width: 42rem;
-    margin: 0 auto;
-    padding: 6rem 1.5rem;
-}
-
-h1 {
-    font-size: 2.25rem;
-    margin: 0;
-}
-
-p {
-    margin-top: 1rem;
-    font-size: 1.125rem;
-    color: #52525b;
-}
-
-button {
-    margin-top: 2rem;
-    padding: 0.5rem 1rem;
-    border: 0;
-    border-radius: 0.5rem;
-    background: #18181b;
-    color: #fff;
-    font: inherit;
-    cursor: pointer;
-}
-
-button:hover {
-    background: #3f3f46;
-}
-
-.language {
-    margin-top: 2rem;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    font-size: 0.875rem;
-}
-
-select {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid #d4d4d8;
-    border-radius: 0.5rem;
-    background: #fff;
-    font: inherit;
-}
-`
+/** Alle CSS: de kleuren van de stijl (licht en donker), de basis en de startpagina. */
+const css = palette => [themeCss(palette), BASE_CSS, starterCss()].join('\n')
 
 const JS = `// Je JavaScript. Wordt na het laden van de pagina uitgevoerd (defer in index.html), na js/i18n.js.
 // Teksten in de huidige taal: window.i18n.t('sleutel') (de sleutels staan in js/i18n.js).
 document.getElementById('hello')?.addEventListener('click', () => {
     alert(window.i18n.t('home.hello'))
+})
+
+// Licht of donker: de knop bovenaan wisselt en onthoudt de keuze (dezelfde sleutel als ProjectX UI)
+document.getElementById('theme')?.addEventListener('click', () => {
+    const root = document.documentElement
+    const next = root.dataset.theme === 'dark' ? 'light' : 'dark'
+    root.dataset.theme = next
+    try {
+        localStorage.setItem('${THEME_STORAGE_KEY}', next)
+    } catch {
+        // localStorage kan geblokkeerd zijn: dan geldt de keuze alleen voor deze pagina
+    }
 })
 `
 
@@ -135,16 +111,18 @@ const packageJson = ({ tailwind }) =>
         4
     ) + '\n'
 
-/** Alle bestanden van de frontend, per styling. */
-export function files({ styling }) {
+/** Alle bestanden van de frontend, per styling en stijl. */
+export function files({ styling, palette = PALETTES[0].id }) {
     const tailwind = styling === 'tailwind'
     return {
-        'index.html': page({ tailwind }),
+        'index.html': page({ palette }),
         'js/main.js': JS,
         'js/i18n.js': I18N_JS,
         'package.json': packageJson({ tailwind }),
         '.gitignore': 'node_modules\n',
-        ...(tailwind ? { 'src/input.css': '@import "tailwindcss";\n' } : { 'css/style.css': CSS })
+        ...(tailwind
+            ? { 'src/input.css': `@import "tailwindcss";\n\n${TAILWIND_THEME}\n${css(palette)}` }
+            : { 'css/style.css': css(palette) })
     }
 }
 
@@ -155,7 +133,9 @@ export const html = {
     dir: DIR,
 
     async ask({ prompts }) {
-        return { styling: await askStyling(prompts) }
+        const styling = await askStyling(prompts)
+        const palette = await askPalette(prompts)
+        return { styling, palette }
     },
 
     steps({ projectDir, answers, exec = run }) {
@@ -201,6 +181,7 @@ export const html = {
 
     summary: answers => [
         stylingLine(answers),
+        styleLine(answers),
         'Talen: EN, NL, FR, DE (js/i18n.js)',
         'Prettier: ingesteld',
         'Playwright: npm run test:e2e (screenshots in e2e/screenshots)'

@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { writeFiles } from '../files.js'
+import { findPalette, fontLink, PALETTES, TAILWIND_THEME, THEME_SCRIPT, THEME_STORAGE_KEY, themeCss } from '../palettes.js'
+import { BASE_CSS, GITHUB_URL, ICONS, STARTER_MESSAGES, starterCss } from '../starter.js'
 
 /**
  * next-intl, altijd en zonder vraag, zoals op de UI-website: vier talen (EN, NL, FR, DE), standaard Nederlands, en de
@@ -16,7 +18,9 @@ export const MESSAGES = {
         home: {
             title: 'Welcome to ProjectX',
             intro: 'Your Next.js frontend is ready, in four languages. Edit src/app/[locale]/page.tsx to get started.',
-            language: 'Language'
+            language: 'Language',
+            docs: 'Next.js documentation',
+            ...STARTER_MESSAGES.en
         }
     },
     nl: {
@@ -24,7 +28,9 @@ export const MESSAGES = {
         home: {
             title: 'Welkom bij ProjectX',
             intro: 'Je Next.js-frontend staat klaar, in vier talen. Pas src/app/[locale]/page.tsx aan om te beginnen.',
-            language: 'Taal'
+            language: 'Taal',
+            docs: 'Next.js-documentatie',
+            ...STARTER_MESSAGES.nl
         }
     },
     fr: {
@@ -32,7 +38,9 @@ export const MESSAGES = {
         home: {
             title: 'Bienvenue sur ProjectX',
             intro: 'Votre frontend Next.js est prêt, en quatre langues. Modifiez src/app/[locale]/page.tsx pour commencer.',
-            language: 'Langue'
+            language: 'Langue',
+            docs: 'Documentation Next.js',
+            ...STARTER_MESSAGES.fr
         }
     },
     de: {
@@ -40,7 +48,9 @@ export const MESSAGES = {
         home: {
             title: 'Willkommen bei ProjectX',
             intro: 'Dein Next.js-Frontend ist bereit, in vier Sprachen. Bearbeite src/app/[locale]/page.tsx, um loszulegen.',
-            language: 'Sprache'
+            language: 'Sprache',
+            docs: 'Next.js-Dokumentation',
+            ...STARTER_MESSAGES.de
         }
     }
 }
@@ -91,12 +101,24 @@ export const config = {
 }
 `
 
-const LAYOUT = `import type { Metadata } from 'next'
+/** De opmaak rond elke pagina: taal, stijl (data-palette), lettertype en licht/donker zonder witte flits. */
+const layout = ({ ui, palette }) => `import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { hasLocale, NextIntlClientProvider } from 'next-intl'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
-import { routing } from '@/i18n/routing'
+${ui ? "import { ThemeProvider, ThemeScript } from '@/components/ui/theme'\n" : ''}import { routing } from '@/i18n/routing'
 import '../globals.css'
+
+// De stijl (kleuren en lettertype), gekozen bij de installatie: ${findPalette(palette).label}
+const PALETTE = '${palette}'
+const FONT = '${fontLink(palette)}'
+${
+    ui
+        ? `// Licht/donker en de stijl: ProjectX UI onthoudt de keuze onder deze sleutel
+const THEME_KEY = '${THEME_STORAGE_KEY}'`
+        : `// Zet licht of donker vóór de pagina getekend wordt (de bewaarde keuze, anders die van het systeem)
+const THEME_SCRIPT = ${JSON.stringify(THEME_SCRIPT)}`
+}
 
 export function generateStaticParams() {
     return routing.locales.map(locale => ({ locale }))
@@ -120,44 +142,84 @@ export default async function RootLayout({
     setRequestLocale(locale)
 
     return (
-        <html lang={locale}>
+        <html lang={locale} data-palette={PALETTE} suppressHydrationWarning>
+            <head>
+                <link rel='preconnect' href='https://fonts.googleapis.com' />
+                <link rel='preconnect' href='https://fonts.gstatic.com' crossOrigin='' />
+                <link rel='stylesheet' href={FONT} />
+                ${ui ? '<ThemeScript storageKey={THEME_KEY} defaultPalette={PALETTE} />' : '<script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />'}
+            </head>
             <body>
-                <NextIntlClientProvider>{children}</NextIntlClientProvider>
+                <NextIntlClientProvider>${
+                    ui
+                        ? `
+                    <ThemeProvider storageKey={THEME_KEY} defaultPalette={PALETTE}>
+                        {children}
+                    </ThemeProvider>
+                `
+                        : '{children}'
+                }</NextIntlClientProvider>
             </body>
         </html>
     )
 }
 `
 
-const cls = (tailwind, tw, css) => (tailwind ? `className='${tw}'` : `className={styles.${css}}`)
+const svg = (inner, className) =>
+    `<svg${className ? ` className={styles.${className}}` : ''} width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>${inner}</svg>`
 
-const page = ({ tailwind }) => `import { useTranslations } from 'next-intl'
+/** De startpagina (met en zonder ProjectX UI): één kaart in het midden met titel, taal, licht/donker en knoppen. */
+const PAGE = `import { useTranslations } from 'next-intl'
 import { setRequestLocale } from 'next-intl/server'
 import { use } from 'react'
 import { LanguageSwitcher } from './language-switcher'
-${tailwind ? '' : "import styles from './page.module.css'\n"}
+import { ThemeToggle } from './theme-toggle'
+import styles from './page.module.css'
+
 export default function Home({ params }: { params: Promise<{ locale: string }> }) {
     const { locale } = use(params)
     setRequestLocale(locale)
     const t = useTranslations('home')
 
     return (
-        <main ${cls(tailwind, 'mx-auto max-w-2xl px-6 py-24', 'main')}>
-            <h1 ${cls(tailwind, 'text-4xl font-bold tracking-tight', 'title')}>{t('title')}</h1>
-            <p ${cls(tailwind, 'mt-4 text-lg opacity-75', 'intro')}>{t('intro')}</p>
-            <LanguageSwitcher label={t('language')} />
-        </main>
+        <div className={styles.page}>
+            <main className={styles.card}>
+                <span className={styles.logo} aria-hidden='true'>
+                    X
+                </span>
+                <span className={styles.badge}>{t('badge')}</span>
+                <h1 className={styles.title}>{t('title')}</h1>
+                <p className={styles.intro}>{t('intro')}</p>
+
+                {/* Taal en licht/donker */}
+                <div className={styles.controls}>
+                    <LanguageSwitcher label={t('language')} />
+                    <ThemeToggle label={t('theme')} />
+                </div>
+
+                <div className={styles.buttons}>
+                    <a className={styles.primary} href='https://nextjs.org/docs' target='_blank' rel='noreferrer'>
+                        {t('docs')}
+                    </a>
+                    <a className={styles.secondary} href='${GITHUB_URL}' target='_blank' rel='noreferrer'>
+                        {t('github')}
+                    </a>
+                </div>
+            </main>
+            <footer className={styles.footer}>{t('footer')}</footer>
+        </div>
     )
 }
 `
 
-const switcher = ({ tailwind }) => `'use client'
+const SWITCHER = `'use client'
 
 import { useLocale } from 'next-intl'
 import { useTransition } from 'react'
 import { usePathname, useRouter } from '@/i18n/navigation'
 import { routing } from '@/i18n/routing'
-${tailwind ? '' : "import styles from './page.module.css'\n"}
+import styles from './page.module.css'
+
 const NAMES: Record<string, string> = ${JSON.stringify(LANGUAGE_NAMES)}
 
 /** Kiest de taal: next-intl bewaart de keuze in de cookie NEXT_LOCALE. */
@@ -168,76 +230,102 @@ export function LanguageSwitcher({ label }: { label: string }) {
     const [pending, startTransition] = useTransition()
 
     return (
-        <label ${cls(tailwind, 'mt-8 flex items-center gap-3 text-sm', 'language')}>
-            {label}
-            <select
-                ${cls(tailwind, 'rounded-lg border border-current bg-transparent px-3 py-2', 'select')}
-                value={locale}
-                disabled={pending}
-                onChange={event => startTransition(() => router.replace(pathname, { locale: event.target.value }))}
-            >
-                {routing.locales.map(code => (
-                    <option key={code} value={code}>
-                        {NAMES[code]}
-                    </option>
-                ))}
-            </select>
-        </label>
+        <select
+            className={styles.select}
+            aria-label={label}
+            title={label}
+            value={locale}
+            disabled={pending}
+            onChange={event => startTransition(() => router.replace(pathname, { locale: event.target.value }))}
+        >
+            {routing.locales.map(code => (
+                <option key={code} value={code}>
+                    {NAMES[code]}
+                </option>
+            ))}
+        </select>
     )
 }
 `
 
-const PAGE_CSS = `.main {
-    max-width: 42rem;
-    margin: 0 auto;
-    padding: 6rem 1.5rem;
-}
+/** De knop licht/donker. Met ProjectX UI die van de UI, anders een eigen knop (zelfde sleutel in localStorage). */
+const toggle = ({ ui }) =>
+    ui
+        ? `'use client'
 
-.title {
-    font-size: 2.25rem;
-    margin: 0;
-}
+import { ThemeToggle as UiThemeToggle } from '@/components/ui/theme'
 
-.intro {
-    margin-top: 1rem;
-    font-size: 1.125rem;
-    opacity: 0.75;
+/** De knop licht/donker van ProjectX UI (onthoudt de keuze via de ThemeProvider in layout.tsx). */
+export function ThemeToggle({ label }: { label: string }) {
+    return <UiThemeToggle aria-label={label} title={label} data-testid='theme-toggle' />
 }
+`
+        : `'use client'
 
-.language {
-    margin-top: 2rem;
-    display: flex;
-    align-items: center;
-    gap: 0.75rem;
-    font-size: 0.875rem;
-}
+import styles from './page.module.css'
 
-.select {
-    padding: 0.5rem 0.75rem;
-    border-radius: 0.5rem;
-    border: 1px solid currentColor;
-    background: transparent;
-    color: inherit;
-    font: inherit;
+const STORAGE_KEY = '${THEME_STORAGE_KEY}'
+
+/** Wisselt tussen licht en donker en onthoudt de keuze. Zonder keuze volgt de pagina het systeem. */
+export function ThemeToggle({ label }: { label: string }) {
+    const toggle = () => {
+        const root = document.documentElement
+        const next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark'
+        root.setAttribute('data-theme', next)
+        try {
+            localStorage.setItem(STORAGE_KEY, next)
+        } catch {
+            // localStorage kan geblokkeerd zijn: dan geldt de keuze alleen voor deze pagina
+        }
+    }
+
+    return (
+        <button
+            type='button'
+            className={styles.iconButton}
+            aria-label={label}
+            title={label}
+            data-testid='theme-toggle'
+            onClick={toggle}
+        >
+            ${svg(ICONS.sun, 'sun')}
+            ${svg(ICONS.moon, 'moon')}
+        </button>
+    )
 }
 `
 
-/** Alle bestanden die next-intl in de frontend zet (paden vanaf ./frontend). */
-export function intlFiles({ tailwind }) {
+/**
+ * globals.css: met ProjectX UI komen de kleuren uit de UI (die stap zet de imports erbij); zonder UI schrijft de CLI
+ * de kleuren van de gekozen stijl zelf, in licht en donker.
+ */
+export function globalsCss({ tailwind, ui, palette }) {
+    const parts = []
+    if (tailwind) parts.push('@import "tailwindcss";\n')
+    if (ui) parts.push('/* De kleuren en het lettertype komen uit ProjectX UI (data-palette en data-theme op <html>) */\n')
+    else parts.push(...(tailwind ? [TAILWIND_THEME] : []), themeCss(palette), BASE_CSS)
+    return parts.join('\n')
+}
+
+/** Alle bestanden die next-intl en de startpagina in de frontend zetten (paden vanaf ./frontend). */
+export function intlFiles({ tailwind = false, ui = false, palette = PALETTES[0].id } = {}) {
     return {
         'src/i18n/routing.ts': ROUTING,
         'src/i18n/request.ts': REQUEST,
         'src/i18n/navigation.ts': NAVIGATION,
         'src/proxy.ts': PROXY,
-        'src/app/[locale]/layout.tsx': LAYOUT,
-        'src/app/[locale]/page.tsx': page({ tailwind }),
-        'src/app/[locale]/language-switcher.tsx': switcher({ tailwind }),
-        ...(tailwind ? {} : { 'src/app/[locale]/page.module.css': PAGE_CSS }),
+        'src/app/globals.css': globalsCss({ tailwind, ui, palette }),
+        'src/app/[locale]/layout.tsx': layout({ ui, palette }),
+        'src/app/[locale]/page.tsx': PAGE,
+        'src/app/[locale]/page.module.css': starterCss({ module: true }),
+        'src/app/[locale]/language-switcher.tsx': SWITCHER,
+        'src/app/[locale]/theme-toggle.tsx': toggle({ ui }),
         ...Object.fromEntries(
             LOCALES.map(locale => [`messages/${locale}.json`, JSON.stringify(MESSAGES[locale], null, 4) + '\n'])
         )
     }
 }
+
 
 /** De bestanden van create-next-app die door [locale] vervangen worden. */
 export const REPLACED = ['src/app/layout.tsx', 'src/app/page.tsx', 'src/app/page.module.css']
@@ -255,14 +343,14 @@ export function patchNextConfig(content) {
     return patched
 }
 
-/** De stap: next-intl installeren en de app op vier talen zetten. `root` is ./frontend. */
-export function intlStep({ root, tailwind, exec }) {
+/** De stap: next-intl installeren, de app op vier talen zetten en de startpagina in de gekozen stijl. `root` is ./frontend. */
+export function intlStep({ root, tailwind, ui = false, palette, exec }) {
     return {
         title: `next-intl installeren (${LOCALES.map(locale => locale.toUpperCase()).join(', ')})`,
         run: async () => {
             await exec('npm', ['install', 'next-intl@latest'], { cwd: root })
             for (const rel of REPLACED) await fs.rm(path.join(root, rel), { force: true })
-            await writeFiles(root, intlFiles({ tailwind }))
+            await writeFiles(root, intlFiles({ tailwind, ui, palette }))
             const config = path.join(root, 'next.config.ts')
             await fs.writeFile(config, patchNextConfig(await fs.readFile(config, 'utf8')))
         }

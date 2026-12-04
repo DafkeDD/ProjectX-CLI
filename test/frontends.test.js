@@ -19,6 +19,7 @@ function fakePrompts(answers) {
 const FRONTEND = 'Welke frontend wil je installeren?'
 const STYLING = 'Plain CSS of Tailwind?'
 const UI = 'ProjectX UI installeren?'
+const STYLE = 'Welke stijl?'
 
 const run = (answers, lines = []) => {
     const prompts = fakePrompts(answers)
@@ -28,7 +29,7 @@ const run = (answers, lines = []) => {
 }
 
 test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
-    const { prompts } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'tailwind', [UI]: 'no' })
+    const { prompts } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'tailwind', [UI]: 'no', [STYLE]: 'dafkedd' })
     assert.equal(prompts.asked[0].message, FRONTEND)
     assert.deepEqual(
         prompts.asked[0].choices.map(choice => choice.value),
@@ -36,9 +37,9 @@ test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
     )
 })
 
-test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee', async () => {
-    const { prompts, asked } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [UI]: 'yes' })
-    assert.deepEqual(asked, [FRONTEND, STYLING, UI])
+test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee, dan de stijl', async () => {
+    const { prompts, asked } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [UI]: 'yes', [STYLE]: 'oceaan' })
+    assert.deepEqual(asked, [FRONTEND, STYLING, UI, STYLE])
     assert.deepEqual(
         prompts.asked[1].choices.map(choice => choice.value),
         ['tailwind', 'css']
@@ -48,14 +49,21 @@ test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee', asy
         prompts.asked[2].choices.map(choice => choice.value),
         ['yes', 'no']
     )
+    // de kleurthema's van ProjectX UI, DafkeDD eerst (standaard)
+    assert.deepEqual(
+        prompts.asked[3].choices.map(choice => choice.value),
+        ['dafkedd', 'neutraal', 'oceaan', 'roos', 'bos', 'terra']
+    )
 })
 
 test('HTML: geen ProjectX UI-vraag (de projectx-ui CLI kopieert React-componenten)', async () => {
     const lines = []
-    const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css' }, lines)
-    assert.deepEqual(result.asked, [FRONTEND, STYLING])
+    const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos' }, lines)
+    assert.deepEqual(result.asked, [FRONTEND, STYLING, STYLE])
     assert.equal(result.frontend, frontends.html)
     assert.equal(result.answers.styling, 'css')
+    assert.equal(result.answers.palette, 'bos')
+    assert.ok(lines.some(line => line.includes('Stijl: Bos')))
     assert.ok(lines.some(line => line.includes('index.html')))
 })
 
@@ -65,13 +73,14 @@ test('de keuzes worden teruggegeven en gemeld', async () => {
         ['css', 'Plain CSS', 'no']
     ]) {
         const lines = []
-        const result = await run({ [FRONTEND]: 'nextjs', [STYLING]: styling, [UI]: ui }, lines)
+        const result = await run({ [FRONTEND]: 'nextjs', [STYLING]: styling, [UI]: ui, [STYLE]: 'roos' }, lines)
         assert.equal(result.frontend, frontends.nextjs)
         assert.equal(result.answers.styling, styling)
         assert.equal(result.answers.ui, ui === 'yes')
         assert.ok(lines.some(line => line.includes('Next.js')))
         assert.ok(lines.some(line => line.includes(label)))
         assert.ok(lines.some(line => line.includes('EN, NL, FR, DE')))
+        assert.ok(lines.some(line => line.includes('Stijl: Roos')))
         assert.ok(lines.some(line => line.includes(ui === 'yes' ? 'src/components/ui' : 'niet geïnstalleerd')))
     }
 })

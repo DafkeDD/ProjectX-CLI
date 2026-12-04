@@ -41,11 +41,13 @@ test('de bestanden: routing, request, navigation, proxy.ts, [locale] en een mess
             'src/app/[locale]/layout.tsx',
             'src/app/[locale]/page.tsx',
             'src/app/[locale]/language-switcher.tsx',
+            'src/app/[locale]/theme-toggle.tsx',
+            'src/app/[locale]/page.module.css',
+            'src/app/globals.css',
             ...LOCALES.map(locale => `messages/${locale}.json`)
         ])
             assert.ok(rel in files, `${rel} (tailwind: ${tailwind})`)
-        assert.equal('src/app/[locale]/page.module.css' in files, !tailwind)
-        assert.equal(files['src/app/[locale]/page.tsx'].includes('page.module.css'), !tailwind)
+        assert.equal(files['src/app/globals.css'].startsWith('@import "tailwindcss";'), tailwind)
     }
 })
 
@@ -76,4 +78,39 @@ test('de stap installeert next-intl@latest, vervangt layout/page en past next.co
     } finally {
         rmSync(root, { recursive: true, force: true })
     }
+})
+
+test('de stijl en licht/donker zonder ProjectX UI: eigen kleuren, eigen script en eigen knop', () => {
+    const files = intlFiles({ tailwind: false, ui: false, palette: 'roos' })
+    const layout = files['src/app/[locale]/layout.tsx']
+    assert.match(layout, /const PALETTE = 'roos'/)
+    assert.ok(layout.includes('family=Nunito'))
+    assert.match(layout, /dangerouslySetInnerHTML=\{\{ __html: THEME_SCRIPT \}\}/)
+    assert.ok(!layout.includes('components/ui'))
+    assert.match(files['src/app/globals.css'], /--accent: #e11d48/)
+    assert.match(files['src/app/[locale]/theme-toggle.tsx'], /localStorage\.setItem\(STORAGE_KEY/)
+    assert.match(files['src/app/[locale]/page.module.css'], /:global\(:root\[data-theme='dark'\]\) \.sun/)
+})
+
+test('de stijl en licht/donker met ProjectX UI: ThemeScript, ThemeProvider en de knop van de UI', () => {
+    for (const tailwind of [true, false]) {
+        const files = intlFiles({ tailwind, ui: true, palette: 'bos' })
+        const layout = files['src/app/[locale]/layout.tsx']
+        assert.match(layout, /import \{ ThemeProvider, ThemeScript \} from '@\/components\/ui\/theme'/)
+        assert.match(layout, /<ThemeProvider storageKey=\{THEME_KEY\} defaultPalette=\{PALETTE\}>/)
+        assert.match(layout, /const THEME_KEY = 'lui-theme'/)
+        // de kleuren komen uit de UI, niet dubbel
+        assert.ok(!files['src/app/globals.css'].includes('--accent'))
+        assert.match(files['src/app/[locale]/theme-toggle.tsx'], /from '@\/components\/ui\/theme'/)
+    }
+})
+
+test('de startpagina: elke tekst die de pagina gebruikt bestaat in elke taal', () => {
+    const page = intlFiles({})['src/app/[locale]/page.tsx']
+    const used = [...page.matchAll(/\bt\('([a-z.]+)'\)/g)].map(match => match[1])
+    assert.ok(used.length >= 8)
+    for (const locale of LOCALES)
+        for (const key of used) assert.ok(MESSAGES[locale].home[key], `${locale}: home.${key}`)
+    // taal en licht/donker staan in de kaart in het midden
+    assert.match(page, /className=\{styles\.controls\}>\s*<LanguageSwitcher[^>]*\/>\s*<ThemeToggle/)
 })

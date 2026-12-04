@@ -30,7 +30,7 @@ function runPage({ languages = ['en-US'], saved = null, html = files({ styling: 
     const document = {
         documentElement: { lang: '' },
         title: '',
-        querySelectorAll: () => elements,
+        querySelectorAll: selector => (selector === '[data-i18n]' ? elements : []),
         getElementById: id => (id === 'language' ? select : null)
     }
     const window = {}

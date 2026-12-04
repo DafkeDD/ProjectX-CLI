@@ -6,6 +6,7 @@ import { prettierSteps } from '../prettier.js'
 import { timed } from '../progress.js'
 import { askUi, UI_PRETTIER_IGNORE, uiStep } from '../projectx-ui.js'
 import { intlStep } from './nextjs-intl.js'
+import { askPalette, styleLine } from '../palettes.js'
 import { run } from '../runner.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
@@ -56,7 +57,8 @@ export const nextjs = {
     async ask({ prompts }) {
         const styling = await askStyling(prompts)
         const ui = await askUi(prompts)
-        return { styling, ui }
+        const palette = await askPalette(prompts)
+        return { styling, ui, palette }
     },
 
     steps({ projectDir, answers, exec = run, fetch, start }) {
@@ -89,8 +91,8 @@ export const nextjs = {
                       }
                   ]
                 : []),
-            // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website
-            timed(intlStep({ root, tailwind, exec }), 10),
+            // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website, en de startpagina in de gekozen stijl (licht en donker)
+            timed(intlStep({ root, tailwind, ui: answers.ui, palette: answers.palette, exec }), 10),
             ...(answers.ui ? [timed(uiStep({ root, tailwind, exec, fetch }), 35)] : []),
             timed(playwright.install, 30),
             timed(prettier.install, 10),
@@ -105,6 +107,7 @@ export const nextjs = {
 
     summary: answers => [
         stylingLine(answers),
+        styleLine(answers),
         'Talen: EN, NL, FR, DE (next-intl)',
         'Prettier: ingesteld',
         'Playwright: npm run test:e2e (screenshots in e2e/screenshots)',
