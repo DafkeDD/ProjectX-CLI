@@ -32,6 +32,8 @@ export const PRETTIER_IGNORE = [
     'build',
     'package-lock.json',
     'next-env.d.ts',
+    // schrijft `next dev` zelf opnieuw (agent-instructies van Next.js)
+    'AGENTS.md',
     'test-results',
     'playwright-report',
     'blob-report'
