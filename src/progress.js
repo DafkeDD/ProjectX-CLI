@@ -11,6 +11,11 @@ import pc from 'picocolors'
  */
 const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏']
 const DEFAULT_SECONDS = 5
+export const HIDE_CURSOR = '\x1b[?25l'
+export const SHOW_CURSOR = '\x1b[?25h'
+/** Autowrap uit/aan (DECAWM): een te brede regel wordt afgeknipt in plaats van op een nieuwe regel verder te gaan. */
+export const NO_WRAP = '\x1b[?7l'
+export const WRAP = '\x1b[?7h'
 
 /** Een stap met zijn verwachte duur (in seconden), voor de balk. */
 export const timed = (step, seconds) => ({ ...step, seconds })
@@ -59,8 +64,9 @@ export async function runSteps(
     let frame = 0
 
     const draw = (fraction, title) => {
-        // de titel inkorten zodat alles op één regel past (anders tekent de terminal elke keer een nieuwe regel)
-        const room = Math.max(10, (stream.columns ?? 80) - width() - 22)
+        // de titel inkorten zodat alles op één regel past (anders tekent de terminal elke keer een nieuwe regel). Sommige
+        // terminals tekenen █ en ░ twee cellen breed: daarom telt de balk dubbel.
+        const room = Math.max(10, (stream.columns ?? 80) - 2 * width() - 22)
         const short = title.length > room ? title.slice(0, room - 1) + '…' : title
         const line = renderBar({
             fraction,
@@ -75,7 +81,8 @@ export async function runSteps(
         if (index < steps.length) draw(progressOf(weights, index, (now() - stepStart) / 1000), steps[index].title)
     }
 
-    stream.write('\x1b[?25l') // cursor verbergen
+    // cursor verbergen, en niet naar een volgende regel springen als de regel toch te breed is (dan wordt hij afgeknipt)
+    stream.write(`${HIDE_CURSOR}${NO_WRAP}`)
     const timer = setInterval(tick, interval)
     try {
         for (index = 0; index < steps.length; index++) {
@@ -90,6 +97,6 @@ export async function runSteps(
         throw error
     } finally {
         clearInterval(timer)
-        stream.write('\x1b[?25h') // cursor terug
+        stream.write(`${WRAP}${SHOW_CURSOR}`) // terug zoals het was
     }
 }
