@@ -97,7 +97,8 @@ Ook de backend krijgt Prettier met dezelfde instellingen. De CLI controleert hem
 bereikbaar" (in de vier talen). Next.js krijgt `src/lib/api.ts` (`API_URL` uit `NEXT_PUBLIC_API_URL`, anders
 `http://localhost:3001`, en een helper `api()`), HTML een `API_URL` en `api()` in `js/main.js` en `npm start` (de site op
 http://localhost:3000; vanuit `file://` laat de browser de API niet toe). De Playwright-test van de frontend start de
-backend mee en controleert dat de pagina hem bereikt. De CLI installeert daarom eerst de backend, dan de frontend.
+backend mee op een eigen poort (**3300**, dus nooit in de weg van je eigen `npm run dev` op 3001) en controleert dat de
+pagina hem bereikt. De CLI installeert daarom eerst de backend, dan de frontend.
 
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
