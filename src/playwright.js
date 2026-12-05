@@ -14,6 +14,9 @@ import { LOCALES } from './frontends/nextjs-intl.js'
  * Desktop en gsm (Pixel 7), allebei in Chromium.
  */
 export const E2E_PORT = 3100
+/** De backend tijdens de tests: een eigen poort, zodat hij nooit botst met de backend die je zelf draait (3001). */
+export const E2E_API_PORT = 3300
+const E2E_API_URL = `http://localhost:${E2E_API_PORT}`
 
 /** De config: twee schermen, één browser, de app wordt door Playwright zelf gestart. */
 const config = (webServer, backend) => `import { defineConfig, devices } from '@playwright/test'
@@ -39,11 +42,12 @@ export default defineConfig({
         }${
             backend
                 ? `,
-        // De backend (../backend): draait hij al, dan gebruikt de test die
+        // De backend (../backend), op een eigen poort: botst niet met je eigen npm run dev op ${new URL(API_URL).port}
         {
             command: 'npm --prefix ../backend run start:dev',
-            url: '${API_URL}/api/health',
-            reuseExistingServer: true,
+            env: { PORT: '${E2E_API_PORT}' },
+            url: '${E2E_API_URL}/api/health',
+            reuseExistingServer: !process.env.CI,
             timeout: 120_000
         }`
                 : ''
@@ -56,6 +60,19 @@ export default defineConfig({
 const waitForBackend = backend =>
     backend ? `await expect(page.getByTestId('backend-status')).toHaveAttribute('data-state', 'ok')
         ` : ''
+
+/** Met een backend: de app spreekt :3001 aan, tijdens de tests gaat dat naar de testbackend (de app zelf blijft gelijk). */
+const routeBackend = backend =>
+    backend
+        ? `
+// De app spreekt de backend aan op ${API_URL}; tijdens de tests draait er een eigen backend op ${E2E_API_URL}
+test.beforeEach(async ({ context }) => {
+    await context.route('${API_URL}/**', route =>
+        route.continue({ url: route.request().url().replace('${API_URL}', '${E2E_API_URL}') })
+    )
+})
+`
+        : ''
 
 /** De checks die elke pagina doet (JavaScript; voor TypeScript krijgen ze types). */
 const checks = typescript => `
@@ -134,7 +151,7 @@ ${LOCALES.map(locale => `import ${locale} from '../messages/${locale}.json'`).jo
 
 const MESSAGES = { ${LOCALES.join(', ')} }
 const LOCALES = Object.keys(MESSAGES) as (keyof typeof MESSAGES)[]
-${checks(true)}
+${routeBackend(backend)}${checks(true)}
 for (const locale of LOCALES) {
     test(\`startpagina in het \${locale.toUpperCase()}\`, async ({ page, context }, testInfo) => {
         // next-intl onthoudt de taal in de cookie NEXT_LOCALE
@@ -166,7 +183,7 @@ const MESSAGES = ${JSON.stringify(
     4
 )}
 const LOCALES = Object.keys(MESSAGES)
-${checks(false)}
+${routeBackend(backend)}${checks(false)}
 for (const locale of LOCALES) {
     test(\`startpagina in het \${locale.toUpperCase()}\`, async ({ page }, testInfo) => {
         // js/i18n.js onthoudt de gekozen taal in localStorage
