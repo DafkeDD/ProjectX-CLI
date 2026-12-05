@@ -152,7 +152,6 @@ const vars = (colors, indent) =>
  * data-palette op <html>, licht/donker in data-theme; zonder keuze volgt donker het systeem. `id` is de standaard.
  */
 export function themeCss(id) {
-    const fallback = findPalette(id)
     const blocks = PALETTES.map(
         palette => `/* ${palette.label} */
 :root[data-palette='${palette.id}'] {
@@ -174,14 +173,23 @@ ${vars(palette.dark, '        ')}
 }
 `
     )
+    return `${fallbackCss(id)}
+
+${blocks.join('\n')}`
+}
+
+/** Het begin van themeCss: de standaardstijl, voor als data-palette ontbreekt. `projectx stijl` vervangt dit blok. */
+export function fallbackCss(id) {
+    const fallback = findPalette(id)
     return `/* De stijlen (licht en donker), van ProjectX CLI. Standaard: ${fallback.label} (data-palette op <html>). */
 :root {
     --font: ${stack(fallback.family)};
 ${vars(fallback.light, '    ')}
+}`
 }
 
-${blocks.join('\n')}`
-}
+/** Herkent het blok van fallbackCss in een (eventueel door Prettier opgemaakt) CSS-bestand. */
+export const FALLBACK_CSS_PATTERN = /\/\* De stijlen \(licht en donker\), van ProjectX CLI\.[^\n]*\n:root \{[^}]*\}/
 
 /**
  * Zet de bewaarde stijl en licht of donker op <html> vóór de pagina getekend wordt (geen witte flits): de bewaarde
