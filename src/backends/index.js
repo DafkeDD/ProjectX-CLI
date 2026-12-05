@@ -1,0 +1,7 @@
+import { nestjs } from './nestjs.js'
+
+// De lijst van backends in het keuzemenu (in deze volgorde). Een nieuwe backend: één bestand erbij en één regel hier.
+export const backends = { [nestjs.id]: nestjs }
+
+/** De laatste keuze in het menu: geen backend. */
+export const NO_BACKEND = { id: 'none', label: 'Geen backend', description: 'alleen de frontend' }

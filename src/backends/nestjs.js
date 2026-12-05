@@ -1,0 +1,157 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { backendCheckStep } from '../backend-check.js'
+import { writeFiles } from '../files.js'
+import { prettierSteps } from '../prettier.js'
+import { timed } from '../progress.js'
+import { run } from '../runner.js'
+
+/**
+ * NestJS als backend (altijd de laatste versie van @nestjs/cli): TypeScript, strict, ESM met Vitest, in ./backend.
+ * Daarna: poort 3001 (Next.js zit op 3000), CORS voor de frontend en GET /api/health, met tests.
+ * Een backend is één object zoals een frontend: id, label, description, dir, ask(), steps(), summary(), next.
+ */
+
+const DIR = 'backend'
+export const PORT = 3001
+
+/** De argumenten voor `nest new`. Alles expliciet en zonder vragen. */
+export const createArgs = () => [
+    '--yes',
+    '@nestjs/cli@latest',
+    'new',
+    DIR,
+    '--package-manager',
+    'npm',
+    '--skip-git',
+    '--strict',
+    '--no-observe',
+    '--skip-skills',
+    '--no-interactive'
+]
+
+/** De bestanden die de CLI aan het nieuwe Nest-project toevoegt of vervangt. */
+export const NEST_FILES = {
+    'src/main.ts': `import { NestFactory } from '@nestjs/core'
+import { AppModule } from './app.module.js'
+
+async function bootstrap() {
+    const app = await NestFactory.create(AppModule)
+    // De frontend mag de API aanspreken (meerdere adressen: met komma's, bv. FRONTEND_URL=http://localhost:3000,https://...)
+    app.enableCors({ origin: (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',') })
+    // 3001: Next.js zit op 3000
+    await app.listen(process.env.PORT ?? ${PORT})
+}
+await bootstrap()
+`,
+    'src/app.module.ts': `import { Module } from '@nestjs/common'
+import { AppController } from './app.controller.js'
+import { AppService } from './app.service.js'
+import { HealthController } from './health/health.controller.js'
+
+@Module({
+    imports: [],
+    controllers: [AppController, HealthController],
+    providers: [AppService]
+})
+export class AppModule {}
+`,
+    'src/health/health.controller.ts': `import { Controller, Get } from '@nestjs/common'
+
+/** GET /api/health: draait de backend? (voor de frontend, Docker of een monitor) */
+@Controller('api/health')
+export class HealthController {
+    @Get()
+    check() {
+        return { status: 'ok' }
+    }
+}
+`,
+    'src/health/health.controller.spec.ts': `import { Test, TestingModule } from '@nestjs/testing'
+import { HealthController } from './health.controller.js'
+
+describe('HealthController', () => {
+    let controller: HealthController
+
+    beforeEach(async () => {
+        const app: TestingModule = await Test.createTestingModule({ controllers: [HealthController] }).compile()
+        controller = app.get(HealthController)
+    })
+
+    it('geeft status ok', () => {
+        expect(controller.check()).toEqual({ status: 'ok' })
+    })
+})
+`,
+    'test/health.e2e-spec.ts': `import { Test, TestingModule } from '@nestjs/testing'
+import { INestApplication } from '@nestjs/common'
+import request from 'supertest'
+import { App } from 'supertest/types.js'
+import { AppModule } from './../src/app.module.js'
+
+describe('/api/health (e2e)', () => {
+    let app: INestApplication<App>
+
+    beforeEach(async () => {
+        const moduleFixture: TestingModule = await Test.createTestingModule({ imports: [AppModule] }).compile()
+        app = moduleFixture.createNestApplication()
+        await app.init()
+    })
+
+    it('GET /api/health', () => {
+        return request(app.getHttpServer()).get('/api/health').expect(200).expect({ status: 'ok' })
+    })
+
+    afterEach(async () => {
+        await app.close()
+    })
+})
+`
+}
+
+export const nestjs = {
+    id: 'nestjs',
+    label: 'NestJS',
+    description: 'TypeScript-framework met modules, controllers en tests (laatste versie)',
+    dir: DIR,
+
+    steps({ projectDir, answers, exec = run, fetch, start }) {
+        const root = path.join(projectDir, DIR)
+        const prettier = prettierSteps({ root, tailwind: false, exec, ignore: ['dist', 'coverage'] })
+        return [
+            {
+                seconds: 30,
+                title: `NestJS installeren in ./${DIR}`,
+                run: async () => {
+                    // Nooit over een bestaande backend heen installeren
+                    if (existsSync(root))
+                        throw new Error(`./${DIR} bestaat al in ${projectDir}: verwijder of hernoem die map eerst.`)
+                    await exec('npx', createArgs(answers), { cwd: projectDir })
+                }
+            },
+            {
+                seconds: 1,
+                title: `Poort ${PORT}, CORS voor de frontend en /api/health`,
+                run: () => writeFiles(root, NEST_FILES)
+            },
+            timed(prettier.install, 8),
+            timed(prettier.format, 5),
+            {
+                seconds: 25,
+                title: 'Controle: build, lint en tests (unit en e2e)',
+                run: async () => {
+                    for (const script of ['build', 'lint', 'test', 'test:e2e']) await exec('npm', ['run', script], { cwd: root })
+                }
+            },
+            timed(backendCheckStep({ root, ...(fetch && { fetch }), ...(start && { start }) }), 15)
+        ]
+    },
+
+    summary: () => [
+        `Backend: NestJS (laatste versie) op poort ${PORT}, CORS voor http://localhost:3000`,
+        'API: GET /api/health',
+        'Tests: npm test en npm run test:e2e (Vitest)'
+    ],
+
+    next: [`cd ${DIR}`, 'npm run start:dev', `open http://localhost:${PORT}/api/health`]
+}
