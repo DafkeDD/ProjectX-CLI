@@ -27,21 +27,28 @@ Daarna in elke map: `projectx`. Bijwerken = hetzelfde commando opnieuw.
 
 ### Versies
 
-| Wat                           | Commando                                                   |
-| ----------------------------- | ---------------------------------------------------------- |
-| Ontwikkelversie (`developer`) | `npx --allow-git=all github:DafkeDD/ProjectX-CLI`          |
-| Laatste release (`main`)      | `npx --allow-git=all github:DafkeDD/ProjectX-CLI#main`     |
-| Vaste versie                  | `npx --allow-git=all github:DafkeDD/ProjectX-CLI#v0.1.0`   |
+| Wat                           | Commando                                                 |
+| ----------------------------- | -------------------------------------------------------- |
+| Ontwikkelversie (`developer`) | `npx --allow-git=all github:DafkeDD/ProjectX-CLI`        |
+| Laatste release (`main`)      | `npx --allow-git=all github:DafkeDD/ProjectX-CLI#main`   |
+| Vaste versie                  | `npx --allow-git=all github:DafkeDD/ProjectX-CLI#v0.1.0` |
 
 ## Commando's
 
-| Commando                    | Wat het doet          |
-| --------------------------- | --------------------- |
-| `projectx`                  | De wizard in deze map |
-| `projectx --version` (`-v`) | Toont de versie       |
-| `projectx --help` (`-h`)    | Toont de hulp         |
+| Commando                          | Wat het doet                                                             |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `projectx`                        | De wizard in deze map                                                    |
+| `projectx stijl [naam]` (`theme`) | Zet de stijl van een bestaande frontend om, bv. `projectx stijl dafkedd` |
+| `projectx --version` (`-v`)       | Toont de versie                                                          |
+| `projectx --help` (`-h`)          | Toont de hulp                                                            |
 
-Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:DafkeDD/ProjectX-CLI --version`.
+Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:DafkeDD/ProjectX-CLI stijl dafkedd`.
+
+**`stijl`** werkt in de projectmap (met `./frontend`) of in de frontend zelf. Stijlen: `dafkedd`, `neutraal`, `oceaan`,
+`roos`, `bos`, `terra`; zonder naam kies je uit een lijst. De CLI past de standaardstijl aan in de bestanden die hij
+aanmaakte (de layout of `index.html`, de keuzelijst en de CSS) en maakt ze op met Prettier. Daarna: met Tailwind in HTML
+`npm run build`, en `npm run test:e2e:update` voor de nieuwe screenshots. Een stijl die je in de browser al koos, blijft
+daar staan.
 
 ## Structuur
 
@@ -68,9 +75,9 @@ Altijd, zonder te vragen:
 **ProjectX UI** (alleen Next.js, de CLI daarvan kopieert React-componenten): alle componenten van de laatste release
 van [ProjectX UI](https://github.com/DafkeDD/ProjectX-UI) in `src/components/ui`, gekoppeld in `globals.css`.
 
-| Frontend    | Wat je krijgt                                                                                                                                                                                                |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Next.js** | `create-next-app@latest`: TypeScript, App Router, `src/`, ESLint. Starten: `cd frontend`, `npm run dev`.                                                                                                     |
+| Frontend    | Wat je krijgt                                                                                                                                                                                                    |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Next.js** | `create-next-app@latest`: TypeScript, App Router, `src/`, ESLint. Starten: `cd frontend`, `npm run dev`.                                                                                                         |
 | **HTML**    | `index.html`, `css/style.css`, `js/main.js`, zonder framework. Plain CSS: geen pakketten, open `index.html`. Tailwind: de Tailwind CLI bouwt `src/input.css` naar `css/style.css` (`npm run dev` houdt die bij). |
 
 ```
