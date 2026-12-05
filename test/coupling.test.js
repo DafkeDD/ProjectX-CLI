@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { API_URL } from '../src/backends/index.js'
 import { EXPRESS_FILES } from '../src/backends/express.js'
 import { NEST_FILES } from '../src/backends/nestjs.js'
-import { devCheckStep } from '../src/devcheck.js'
+import net from 'node:net'
+import { devCheckStep, isPortFree } from '../src/devcheck.js'
 import { files as htmlFiles } from '../src/frontends/html.js'
 import { intlFiles, LOCALES, MESSAGES } from '../src/frontends/nextjs-intl.js'
 import { playwrightFiles } from '../src/playwright.js'
@@ -72,12 +73,48 @@ test('de dev-controle start eerst de backend (of gebruikt die die al draait) en 
         if (url.includes('/api/health') && !backendUp) throw new Error('ECONNREFUSED')
         return { status: 200, text: async () => 'ok' }
     }
-    await devCheckStep({ root: 'F', backendRoot: 'B', start, fetch, browse: async () => [], interval: 1 }).run()
+    const options = { root: 'F', backendRoot: 'B', start, fetch, browse: async () => [], interval: 1, portFree: async () => true }
+    await devCheckStep(options).run()
     assert.deepEqual(started, ['run start:dev @ B', 'run dev -- -p 3101 @ F'])
     assert.deepEqual(stopped.sort(), ['run dev -- -p 3101', 'run start:dev'])
 
     // draait de backend al: niet nog eens starten
     started.length = 0
-    await devCheckStep({ root: 'F', backendRoot: 'B', start, fetch, browse: async () => [], interval: 1 }).run()
+    await devCheckStep(options).run()
     assert.deepEqual(started, ['run dev -- -p 3101 @ F'])
+})
+
+test('de dev-controle wacht tot de backend van de Playwright-tests gestopt is (poort 3001 even nog bezet)', async () => {
+    const started = []
+    let backendUp = false
+    let busy = 3
+    const start = (cmd, args) => {
+        started.push(args.join(' '))
+        if (args.includes('start:dev')) backendUp = true
+        return { output: () => '', stop: async () => {} }
+    }
+    const fetch = async url => {
+        if (url.includes('/api/health') && !backendUp) throw new Error('ECONNREFUSED')
+        return { status: 200, text: async () => 'ok' }
+    }
+    // de poort is de eerste drie keer nog bezet, daarna vrij
+    const portFree = async () => busy-- <= 0
+    await devCheckStep({ root: 'F', backendRoot: 'B', start, fetch, browse: async () => [], interval: 1, portFree }).run()
+    assert.deepEqual(started, ['run start:dev', 'run dev -- -p 3101'])
+
+    // blijft de poort bezet (een ander programma): een duidelijke fout, niets gestart
+    started.length = 0
+    backendUp = false
+    const step = devCheckStep({ root: 'F', backendRoot: 'B', start, fetch, interval: 1, portFree: async () => false, portWait: 20 })
+    await assert.rejects(step.run(), /poort 3001 is bezet door een ander programma/)
+    assert.deepEqual(started, [])
+})
+
+test('isPortFree: vrij of bezet', async () => {
+    const server = net.createServer().listen(0)
+    await new Promise(resolve => server.once('listening', resolve))
+    const { port } = server.address()
+    assert.equal(await isPortFree(port), false)
+    await new Promise(resolve => server.close(resolve))
+    assert.equal(await isPortFree(port), true)
 })
