@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { backendCheckStep } from '../src/backend-check.js'
 import { createArgs, nestjs, PORT } from '../src/backends/nestjs.js'
+import { DEV_PACKAGES, express } from '../src/backends/express.js'
 
 const temp = () => mkdtempSync(path.join(tmpdir(), 'projectx-backend-'))
 
@@ -100,4 +101,52 @@ test('de controle van de backend: wacht tot de server luistert, faalt op een fou
         }).run(),
         /antwoordde niet binnen/
     )
+})
+
+test('Express: eigen bestanden, pakketten op @latest, Prettier, controle en de dev-server', async () => {
+    const dir = temp()
+    try {
+        const calls = []
+        const exec = async (cmd, args, options) => calls.push(`${[cmd, ...args].join(' ')} @ ${path.relative(dir, options.cwd)}`)
+        const started = []
+        const start = (cmd, args, options) => {
+            started.push({ args, options })
+            return { output: () => '', stop: async () => {} }
+        }
+        const fetch = async () => ({ status: 200, text: async () => '{"status":"ok"}' })
+        for (const step of express.steps({ projectDir: dir, answers: {}, exec, start, fetch })) await step.run()
+
+        assert.deepEqual(calls, [
+            'npm install express@latest cors@latest @ backend',
+            `npm install --save-dev ${DEV_PACKAGES.join(' ')} @ backend`,
+            'npm install --save-dev prettier@latest @ backend',
+            'npm run format @ backend',
+            'npm run build @ backend',
+            'npm run lint @ backend',
+            'npm run test @ backend'
+        ])
+        assert.ok(DEV_PACKAGES.every(name => name.endsWith('@latest')))
+        const root = path.join(dir, 'backend')
+        const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
+        assert.equal(pkg.type, 'module')
+        assert.equal(pkg.scripts['start:dev'], 'tsx watch src/server.ts')
+        assert.ok(readFileSync(path.join(root, 'src/server.ts'), 'utf8').includes(`process.env.PORT ?? ${PORT}`))
+        assert.match(readFileSync(path.join(root, 'src/app.ts'), 'utf8'), /cors\(/)
+        for (const rel of ['src/routes/health.ts', 'test/app.test.ts', 'tsconfig.json', '.gitignore'])
+            assert.ok(existsSync(path.join(root, rel)), rel)
+        assert.deepEqual(started[0].args, ['run', 'start:dev'])
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('Express: een bestaande ./backend wordt nooit overschreven', async () => {
+    const dir = temp()
+    try {
+        mkdirSync(path.join(dir, 'backend'))
+        const [step] = express.steps({ projectDir: dir, answers: {}, exec: async () => {} })
+        await assert.rejects(step.run(), /bestaat al/)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
 })

@@ -90,12 +90,12 @@ test('de keuzes worden teruggegeven en gemeld', async () => {
     }
 })
 
-test('na de frontend: welke backend (NestJS of geen)', async () => {
+test('na de frontend: welke backend (NestJS, Express of geen)', async () => {
     const { prompts, backend, steps } = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos' })
     const question = prompts.asked.find(item => item.message === BACKEND)
     assert.deepEqual(
         question.choices.map(choice => choice.value),
-        ['nestjs', 'none']
+        ['nestjs', 'express', 'none']
     )
     assert.equal(backend, null)
     assert.ok(!steps.some(step => step.title.includes('NestJS')))
