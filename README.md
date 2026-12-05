@@ -85,13 +85,19 @@ van [ProjectX UI](https://github.com/DafkeDD/ProjectX-UI) in `src/components/ui`
 Na de frontend vraagt de wizard **welke backend**: NestJS, Node.js met Express, of geen. De backend komt in **`./backend`** (een bestaande
 `./backend` wordt nooit overschreven) en de CLI installeert alles in één keer met de frontend.
 
-| Backend               | Wat je krijgt                                                                                                                                                                                                                                                       |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **NestJS**            | `@nestjs/cli@latest`: TypeScript (strict), ESM, Vitest, oxlint. Poort **3001** (Next.js zit op 3000, `PORT` wijzigt dat), CORS voor `http://localhost:3000` (`FRONTEND_URL`, met komma's), `GET /api/health` met tests. Starten: `cd backend`, `npm run start:dev`. |
-| **Node.js (Express)** | Express, `cors`, TypeScript (ESM, `tsx watch` om te ontwikkelen), Vitest met supertest, oxlint, alles op `@latest`. Dezelfde afspraken: poort **3001**, CORS (`FRONTEND_URL`), `GET /api/health` met tests. Starten: `cd backend`, `npm run start:dev`.             |
+| Backend               | Wat je krijgt                                                                                                                                                                                                                                                               |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **NestJS**            | `@nestjs/cli@latest`: TypeScript (strict), ESM, Vitest, oxlint. Poort **3001** (Next.js zit op 3000, `PORT` wijzigt dat), CORS voor elke poort op localhost (online: `FRONTEND_URL`, met komma's), `GET /api/health` met tests. Starten: `cd backend`, `npm run start:dev`. |
+| **Node.js (Express)** | Express, `cors`, TypeScript (ESM, `tsx watch` om te ontwikkelen), Vitest met supertest, oxlint, alles op `@latest`. Dezelfde afspraken: poort **3001**, CORS (`FRONTEND_URL`), `GET /api/health` met tests. Starten: `cd backend`, `npm run start:dev`.                     |
 
 Ook de backend krijgt Prettier met dezelfde instellingen. De CLI controleert hem op het einde: build, lint, de tests
 (unit en e2e) en `npm run start:dev` met een antwoord op `/api/health`.
+
+**Gekoppeld aan de frontend**: de startpagina vraagt `/api/health` op en toont "Backend verbonden" of "Backend niet
+bereikbaar" (in de vier talen). Next.js krijgt `src/lib/api.ts` (`API_URL` uit `NEXT_PUBLIC_API_URL`, anders
+`http://localhost:3001`, en een helper `api()`), HTML een `API_URL` en `api()` in `js/main.js` en `npm start` (de site op
+http://localhost:3000; vanuit `file://` laat de browser de API niet toe). De Playwright-test van de frontend start de
+backend mee en controleert dat de pagina hem bereikt. De CLI installeert daarom eerst de backend, dan de frontend.
 
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
