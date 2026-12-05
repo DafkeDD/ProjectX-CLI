@@ -42,9 +42,14 @@ test('Playwright met backend: start de backend mee en wacht op "verbonden" vóó
         const files = playwrightFiles({ frontend, messages: { nl: { home: { title: 't', button: 'b' } } }, backend: true })
         const config = files[frontend === 'nextjs' ? 'playwright.config.ts' : 'playwright.config.mjs']
         assert.match(config, /command: 'npm --prefix \.\.\/backend run start:dev'/)
-        assert.match(config, /url: 'http:\/\/localhost:3001\/api\/health'/)
+        // de testbackend op een eigen poort (3300), niet op 3001 (je eigen npm run dev)
+        assert.match(config, /env: \{ PORT: '3300' \}/)
+        assert.match(config, /url: 'http:\/\/localhost:3300\/api\/health'/)
         const spec = files[frontend === 'nextjs' ? 'e2e/home.spec.ts' : 'e2e/home.spec.mjs']
         assert.match(spec, /getByTestId\('backend-status'\)\)\.toHaveAttribute\('data-state', 'ok'\)/)
+        // de app spreekt 3001 aan: in de tests gaat dat naar 3300
+        assert.ok(spec.includes("context.route('http://localhost:3001/**'"))
+        assert.ok(spec.includes(".replace('http://localhost:3001', 'http://localhost:3300')"))
         const without = playwrightFiles({ frontend, messages: { nl: { home: { title: 't', button: 'b' } } } })
         assert.doesNotMatch(Object.values(without).join('\n'), /backend/)
     }
