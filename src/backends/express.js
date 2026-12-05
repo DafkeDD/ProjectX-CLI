@@ -10,7 +10,7 @@ import { PORT } from './nestjs.js'
 /**
  * Node.js met Express als backend, in TypeScript (ESM), in ./backend. Geen generator: de CLI schrijft de bestanden zelf
  * en installeert alle pakketten op @latest. Zelfde afspraken als NestJS: poort 3001, CORS voor de frontend,
- * GET /api/health met tests, `npm run start:dev` om te starten.
+ * GET /api/health met tests, `npm run dev` om te starten.
  */
 
 const DIR = 'backend'
@@ -34,6 +34,7 @@ const PACKAGE_JSON = {
     private: true,
     type: 'module',
     scripts: {
+        dev: 'tsx watch src/server.ts',
         'start:dev': 'tsx watch src/server.ts',
         build: 'tsc',
         start: 'node dist/server.js',
@@ -170,5 +171,5 @@ export const express = {
         'Tests: npm test (Vitest en supertest)'
     ],
 
-    next: [`cd ${DIR}`, 'npm run start:dev', `open http://localhost:${PORT}/api/health`]
+    next: [`cd ${DIR}`, 'npm run dev', `open http://localhost:${PORT}/api/health`]
 }

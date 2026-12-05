@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { backendCheckStep } from '../backend-check.js'
 import { writeFiles } from '../files.js'
@@ -110,6 +110,15 @@ describe('/api/health (e2e)', () => {
 `
 }
 
+/** `npm run dev`, net als de frontend (Nest zelf noemt het start:dev). */
+export function addDevScript(root) {
+    const file = path.join(root, 'package.json')
+    const pkg = JSON.parse(readFileSync(file, 'utf8'))
+    const { scripts = {} } = pkg
+    pkg.scripts = { dev: scripts['start:dev'] ?? 'nest start --watch', ...scripts }
+    writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`)
+}
+
 export const nestjs = {
     id: 'nestjs',
     label: 'NestJS',
@@ -133,7 +142,10 @@ export const nestjs = {
             {
                 seconds: 1,
                 title: `Poort ${PORT}, CORS voor de frontend en /api/health`,
-                run: () => writeFiles(root, NEST_FILES)
+                run: async () => {
+                    await writeFiles(root, NEST_FILES)
+                    addDevScript(root)
+                }
             },
             timed(prettier.install, 8),
             timed(prettier.format, 5),
@@ -154,5 +166,5 @@ export const nestjs = {
         'Tests: npm test en npm run test:e2e (Vitest)'
     ],
 
-    next: [`cd ${DIR}`, 'npm run start:dev', `open http://localhost:${PORT}/api/health`]
+    next: [`cd ${DIR}`, 'npm run dev', `open http://localhost:${PORT}/api/health`]
 }
