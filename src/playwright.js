@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import { addScripts, writeFiles } from './files.js'
+import { API_URL } from './backends/index.js'
 import { LOCALES } from './frontends/nextjs-intl.js'
 
 /**
@@ -15,7 +16,7 @@ import { LOCALES } from './frontends/nextjs-intl.js'
 export const E2E_PORT = 3100
 
 /** De config: twee schermen, één browser, de app wordt door Playwright zelf gestart. */
-const config = webServer => `import { defineConfig, devices } from '@playwright/test'
+const config = (webServer, backend) => `import { defineConfig, devices } from '@playwright/test'
 
 // npm run test:e2e: start de app zelf en test ze op desktop en gsm.
 // npm run test:e2e:update: neemt de huidige screenshots als nieuwe referentie (na een bewuste wijziging).
@@ -29,14 +30,32 @@ export default defineConfig({
         { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
         { name: 'mobile', use: { ...devices['Pixel 7'] } }
     ],
-    webServer: {
-        command: '${webServer}',
-        url: 'http://localhost:${E2E_PORT}',
-        reuseExistingServer: !process.env.CI,
-        timeout: 180_000
-    }
+    webServer: [
+        {
+            command: '${webServer}',
+            url: 'http://localhost:${E2E_PORT}',
+            reuseExistingServer: !process.env.CI,
+            timeout: 180_000
+        }${
+            backend
+                ? `,
+        // De backend (../backend): draait hij al, dan gebruikt de test die
+        {
+            command: 'npm --prefix ../backend run start:dev',
+            url: '${API_URL}/api/health',
+            reuseExistingServer: true,
+            timeout: 120_000
+        }`
+                : ''
+        }
+    ]
 })
 `
+
+/** Met een backend: wacht tot de startpagina hem bereikt heeft (vóór een screenshot of de controle van de console). */
+const waitForBackend = backend =>
+    backend ? `await expect(page.getByTestId('backend-status')).toHaveAttribute('data-state', 'ok')
+        ` : ''
 
 /** De checks die elke pagina doet (JavaScript; voor TypeScript krijgen ze types). */
 const checks = typescript => `
@@ -91,7 +110,7 @@ test('de stijlkeuze wisselt de kleuren en onthoudt ze', async ({ page }) => {
 `
 
 /** Licht/donker: start licht, de knop zet donker (screenshot), na herladen nog altijd donker. */
-const themeTest = `
+const themeTest = backend => `
 test('de knop licht/donker wisselt en onthoudt de keuze', async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: 'light' })
     await page.goto('/')
@@ -102,15 +121,15 @@ test('de knop licht/donker wisselt en onthoudt de keuze', async ({ page }, testI
         if ((await html.getAttribute('data-theme')) !== 'dark') await page.getByTestId('theme-toggle').click()
         await expect(html).toHaveAttribute('data-theme', 'dark', { timeout: 1000 })
     }).toPass()
-    await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-dark.png\`, fullPage: true })
+    ${waitForBackend(backend)}await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-dark.png\`, fullPage: true })
     await page.reload()
     await expect(html).toHaveAttribute('data-theme', 'dark')
-    await expect(page).toHaveScreenshot('dark.png', { fullPage: true })
+    ${waitForBackend(backend)}await expect(page).toHaveScreenshot('dark.png', { fullPage: true })
 })
 `
 
 /** De test van de Next.js-app (TypeScript, de teksten komen uit messages/*.json). */
-export const nextSpec = () => `import { expect, test, type Page } from '@playwright/test'
+export const nextSpec = ({ backend = false } = {}) => `import { expect, test, type Page } from '@playwright/test'
 ${LOCALES.map(locale => `import ${locale} from '../messages/${locale}.json'`).join('\n')}
 
 const MESSAGES = { ${LOCALES.join(', ')} }
@@ -126,17 +145,17 @@ for (const locale of LOCALES) {
         await expect(page.locator('html')).toHaveAttribute('lang', locale)
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(MESSAGES[locale].home.title)
         await expect(page.getByText(MESSAGES[locale].home.intro)).toBeVisible()
-        await expectNoOverflow(page)
+        ${waitForBackend(backend)}await expectNoOverflow(page)
         expect(errors, 'fouten in de console').toEqual([])
 
         await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-\${locale}.png\`, fullPage: true })
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.home.title')}${paletteTest}${themeTest}`
+${switcherTest('MESSAGES.de.home.title')}${paletteTest}${themeTest(backend)}`
 
 /** De test van de HTML-site (JavaScript; de verwachte teksten staan erin, dezelfde als in js/i18n.js). */
-export const htmlSpec = messages => `import { expect, test } from '@playwright/test'
+export const htmlSpec = (messages, { backend = false } = {}) => `import { expect, test } from '@playwright/test'
 
 // De verwachte teksten (dezelfde als in js/i18n.js)
 const MESSAGES = ${JSON.stringify(
@@ -158,17 +177,18 @@ for (const locale of LOCALES) {
         await expect(page.locator('html')).toHaveAttribute('lang', locale)
         await expect(page.getByRole('heading', { level: 1 })).toHaveText(MESSAGES[locale].title)
         await expect(page.getByRole('button', { name: MESSAGES[locale].button })).toBeVisible()
-        await expectNoOverflow(page)
+        ${waitForBackend(backend)}await expectNoOverflow(page)
         expect(errors, 'fouten in de console').toEqual([])
 
         await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-\${locale}.png\`, fullPage: true })
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.title')}${paletteTest}${themeTest}`
+${switcherTest('MESSAGES.de.title')}${paletteTest}${themeTest(backend)}`
 
 /** Een kleine webserver zonder pakketten voor de HTML-site (Playwright heeft een http-adres nodig). */
-export const SERVE = `// Serveert deze map op http://localhost:${E2E_PORT} (voor Playwright). Geen pakketten nodig.
+export const SERVE = `// Serveert deze map op http://localhost:${E2E_PORT} (voor Playwright), of op de poort die je meegeeft
+// (node e2e/serve.mjs 3000, dat is npm start). Geen pakketten nodig.
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -195,20 +215,20 @@ createServer(async (request, response) => {
     } catch {
         response.writeHead(404).end('Niet gevonden')
     }
-}).listen(Number(process.env.PORT ?? ${E2E_PORT}))
+}).listen(Number(process.argv[2] ?? process.env.PORT ?? ${E2E_PORT}))
 `
 
 /** De bestanden per frontend (paden vanaf ./frontend). */
-export function playwrightFiles({ frontend, messages }) {
+export function playwrightFiles({ frontend, messages, backend = false }) {
     if (frontend === 'nextjs')
         return {
             // Een productiebuild: zoals online, en zonder de knop van de dev-server in de screenshots
-            'playwright.config.ts': config(`npm run build && npm run start -- -p ${E2E_PORT}`),
-            'e2e/home.spec.ts': nextSpec()
+            'playwright.config.ts': config(`npm run build && npm run start -- -p ${E2E_PORT}`, backend),
+            'e2e/home.spec.ts': nextSpec({ backend })
         }
     return {
-        'playwright.config.mjs': config('node e2e/serve.mjs'),
-        'e2e/home.spec.mjs': htmlSpec(messages),
+        'playwright.config.mjs': config('node e2e/serve.mjs', backend),
+        'e2e/home.spec.mjs': htmlSpec(messages, { backend }),
         'e2e/serve.mjs': SERVE
     }
 }
@@ -232,14 +252,14 @@ async function ignoreInGit(root) {
  * De stappen: installeren (pakket + Chromium) en de test schrijven, en als allerlaatste een zelftest die meteen de
  * eerste referentie-screenshots maakt.
  */
-export function playwrightSteps({ root, frontend, messages, exec }) {
+export function playwrightSteps({ root, frontend, messages, backend = false, exec }) {
     return {
         install: {
             title: 'Playwright installeren (tests + Chromium)',
             run: async () => {
                 await exec('npm', ['install', '--save-dev', '@playwright/test@latest'], { cwd: root })
                 await exec('npx', ['playwright', 'install', 'chromium'], { cwd: root })
-                await writeFiles(root, playwrightFiles({ frontend, messages }))
+                await writeFiles(root, playwrightFiles({ frontend, messages, backend }))
                 await ignoreInGit(root)
                 await addScripts(root, {
                     'test:e2e': 'playwright test',

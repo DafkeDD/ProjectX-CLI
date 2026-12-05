@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import { API_URL } from './backends/index.js'
 import { start as startProcess } from './runner.js'
 
 /**
@@ -45,8 +46,36 @@ export async function browseDev({ root, url }) {
     }
 }
 
+/** Start de backend (npm run start:dev) en wacht tot /api/health antwoordt. Geeft het proces terug (of null als er al één draait). */
+async function startBackend({ backendRoot, start, fetch, timeout, interval }) {
+    const healthy = async () => {
+        try {
+            return (await fetch(`${API_URL}/api/health`)).status === 200
+        } catch {
+            return false
+        }
+    }
+    // Draait de backend al (bv. in je eigen terminal), dan die gebruiken
+    if (await healthy()) return null
+    const server = start('npm', ['run', 'start:dev'], { cwd: backendRoot })
+    const deadline = Date.now() + timeout
+    while (Date.now() < deadline) {
+        if (await healthy()) return server
+        // Een ander programma gebruikt de poort al: meteen stoppen, met een duidelijke melding
+        if (server.output().includes('EADDRINUSE')) {
+            await server.stop()
+            throw new Error(`poort ${new URL(API_URL).port} is bezet door een ander programma: stop dat en probeer opnieuw`)
+        }
+        await sleep(interval)
+    }
+    const tail = server.output().trim().split('\n').slice(-25).join('\n')
+    await server.stop()
+    throw new Error(`de backend (npm run start:dev) antwoordde niet binnen ${timeout / 1000} seconden\n\n${tail}`)
+}
+
 export function devCheckStep({
     root,
+    backendRoot = null,
     start = startProcess,
     fetch = globalThis.fetch,
     browse = browseDev,
@@ -57,6 +86,8 @@ export function devCheckStep({
     return {
         title: 'Controle: npm run dev zonder fouten (ook in de browser)',
         run: async () => {
+            // De startpagina spreekt de backend aan: die moet dus ook draaien
+            const backend = backendRoot ? await startBackend({ backendRoot, start, fetch, timeout, interval }) : null
             const server = start('npm', ['run', 'dev', '--', '-p', String(port)], { cwd: root })
             try {
                 const deadline = Date.now() + timeout
@@ -81,6 +112,7 @@ export function devCheckStep({
                 throw new Error(`npm run dev antwoordde niet binnen ${timeout / 1000} seconden`)
             } finally {
                 await server.stop()
+                await backend?.stop()
             }
         }
     }
