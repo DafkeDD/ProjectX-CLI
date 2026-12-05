@@ -37,8 +37,9 @@ import { AppModule } from './app.module.js'
 
 async function bootstrap() {
     const app = await NestFactory.create(AppModule)
-    // De frontend mag de API aanspreken (meerdere adressen: met komma's, bv. FRONTEND_URL=http://localhost:3000,https://...)
-    app.enableCors({ origin: (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',') })
+    // Wie de API mag aanspreken: online de adressen in FRONTEND_URL (met komma's, bv. https://mijnsite.be),
+    // tijdens het ontwikkelen elke poort op localhost (npm run dev, de Playwright-tests ...)
+    app.enableCors({ origin: process.env.FRONTEND_URL?.split(',') ?? /^http:\\/\\/localhost(:\\d+)?$/ })
     // 3001: Next.js zit op 3000
     await app.listen(process.env.PORT ?? ${PORT})
 }
@@ -148,7 +149,7 @@ export const nestjs = {
     },
 
     summary: () => [
-        `Backend: NestJS (laatste versie) op poort ${PORT}, CORS voor http://localhost:3000`,
+        `Backend: NestJS (laatste versie) op poort ${PORT}, CORS voor localhost (online: FRONTEND_URL)`,
         'API: GET /api/health',
         'Tests: npm test en npm run test:e2e (Vitest)'
     ],

@@ -19,7 +19,8 @@ import {
     THEME_STORAGE_KEY,
     themeCss
 } from '../palettes.js'
-import { BASE_CSS, ICONS, starterCss } from '../starter.js'
+import { BACKEND_KEYS, BASE_CSS, ICONS, starterCss } from '../starter.js'
+import { API_URL } from '../backends/index.js'
 import { STYLING, askStyling, stylingLine } from './styling.js'
 
 /**
@@ -34,7 +35,7 @@ const icon = (inner, className) =>
     `<svg${className ? ` class="${className}"` : ''} width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`
 
 /** De startpagina: één kaart in het midden met de titel, de taal, de stijl, licht/donker en twee knoppen. */
-const page = ({ palette }) => `<!doctype html>
+const page = ({ palette, backend }) => `<!doctype html>
 <html lang="nl" data-palette="${palette}">
     <head>
         <meta charset="utf-8" />
@@ -70,7 +71,17 @@ const page = ({ palette }) => `<!doctype html>
                         ${icon(ICONS.moon, 'moon')}
                     </button>
                 </div>
-
+${
+    backend
+        ? `
+                <!-- Spreekt de backend aan (GET /api/health), zie js/main.js -->
+                <p class="backend" data-testid="backend-status" data-state="checking" aria-live="polite">
+                    <span class="dot" aria-hidden="true"></span>
+                    <span id="backend-label" data-i18n="home.${BACKEND_KEYS.checking}"></span>
+                </p>
+`
+        : ''
+}
                 <div class="buttons">
                     <button id="hello" type="button" class="primary" data-i18n="home.button">Klik mij</button>
                     <a class="secondary" href="https://developer.mozilla.org/" target="_blank" rel="noreferrer" data-i18n="home.docs"></a>
@@ -84,6 +95,31 @@ const page = ({ palette }) => `<!doctype html>
 
 /** Alle CSS: de kleuren van de stijl (licht en donker), de basis en de startpagina. */
 const css = palette => [themeCss(palette), BASE_CSS, starterCss()].join('\n')
+
+/** Met een backend: de status op de startpagina (de tekst volgt de taal via data-i18n). */
+const BACKEND_JS = `
+// De backend (./backend). Online: zet hier het adres van je API.
+const API_URL = '${API_URL}'
+
+/** Vraagt een pad van de API op en geeft de JSON terug, bv. await api('/api/health'). */
+async function api(path, init) {
+    const response = await fetch(API_URL + path, init)
+    if (!response.ok) throw new Error(path + ': HTTP ' + response.status)
+    return response.json()
+}
+
+const BACKEND_TEXTS = ${JSON.stringify(BACKEND_KEYS)}
+const backendStatus = document.querySelector('[data-testid="backend-status"]')
+const backendLabel = document.getElementById('backend-label')
+const showBackend = state => {
+    backendStatus.dataset.state = state
+    backendLabel.dataset.i18n = 'home.' + BACKEND_TEXTS[state]
+    backendLabel.textContent = window.i18n.t(backendLabel.dataset.i18n)
+}
+api('/api/health')
+    .then(body => showBackend(body.status === 'ok' ? 'ok' : 'down'))
+    .catch(() => showBackend('down'))
+`
 
 const JS = `// Je JavaScript. Wordt na het laden van de pagina uitgevoerd (defer in index.html), na js/i18n.js.
 // Teksten in de huidige taal: window.i18n.t('sleutel') (de sleutels staan in js/i18n.js).
@@ -124,30 +160,34 @@ document.getElementById('theme')?.addEventListener('click', () => {
  * De package.json: altijd (voor Prettier en de tests), met Tailwind ook de scripts van de Tailwind CLI.
  * De pakketten zelf komen er met npm install @latest bij.
  */
-const packageJson = ({ tailwind }) =>
+const packageJson = ({ tailwind, backend }) =>
     JSON.stringify(
         {
             name: 'frontend',
             private: true,
-            scripts: tailwind
-                ? {
-                      build: 'tailwindcss -i ./src/input.css -o ./css/style.css --minify',
-                      dev: 'tailwindcss -i ./src/input.css -o ./css/style.css --watch'
-                  }
-                : {}
+            scripts: {
+                ...(tailwind
+                    ? {
+                          build: 'tailwindcss -i ./src/input.css -o ./css/style.css --minify',
+                          dev: 'tailwindcss -i ./src/input.css -o ./css/style.css --watch'
+                      }
+                    : {}),
+                // Met een backend: de site via http (vanuit file:// laat de browser de API niet toe)
+                ...(backend ? { start: 'node e2e/serve.mjs 3000' } : {})
+            }
         },
         null,
         4
     ) + '\n'
 
 /** Alle bestanden van de frontend, per styling en stijl. */
-export function files({ styling, palette = PALETTES[0].id }) {
+export function files({ styling, palette = PALETTES[0].id, backend = false }) {
     const tailwind = styling === 'tailwind'
     return {
-        'index.html': page({ palette }),
-        'js/main.js': JS,
+        'index.html': page({ palette, backend }),
+        'js/main.js': backend ? JS + BACKEND_JS : JS,
         'js/i18n.js': I18N_JS,
-        'package.json': packageJson({ tailwind }),
+        'package.json': packageJson({ tailwind, backend }),
         '.gitignore': 'node_modules\n',
         ...(tailwind
             ? { 'src/input.css': `@import "tailwindcss";\n\n${TAILWIND_THEME}\n${css(palette)}` }
@@ -172,7 +212,9 @@ export const html = {
         const tailwind = answers.styling === 'tailwind'
         // Met Tailwind is css/style.css gebouwd (geminificeerd): niet formatteren
         const prettier = prettierSteps({ root, tailwind, exec, ignore: tailwind ? ['css/style.css'] : [] })
-        const playwright = playwrightSteps({ root, frontend: 'html', messages: HTML_MESSAGES, exec })
+        // Met een backend (in ./backend): de startpagina spreekt hem aan, de tests starten hem mee
+        const backend = Boolean(answers.backend)
+        const playwright = playwrightSteps({ root, frontend: 'html', messages: HTML_MESSAGES, backend, exec })
         return [
             {
                 seconds: 1,
@@ -181,7 +223,7 @@ export const html = {
                     // Nooit over een bestaande frontend heen
                     if (existsSync(root))
                         throw new Error(`./${DIR} bestaat al in ${projectDir}: verwijder of hernoem die map eerst.`)
-                    await writeFiles(root, files(answers))
+                    await writeFiles(root, files({ ...answers, backend }))
                 }
             },
             ...(tailwind
@@ -217,7 +259,13 @@ export const html = {
     ],
 
     next: answers =>
-        answers.styling === 'tailwind'
+        answers.backend
+            ? [
+                  `cd ${DIR}`,
+                  ...(answers.styling === 'tailwind' ? ['npm run dev        (houdt css/style.css bij, in een eigen terminal)'] : []),
+                  'npm start          (de site op http://localhost:3000, nodig voor de backend)'
+              ]
+            : answers.styling === 'tailwind'
             ? [`cd ${DIR}`, 'npm run dev        (houdt css/style.css bij terwijl je werkt)', 'open index.html in je browser']
             : [`open ${DIR}/index.html in je browser`]
 }

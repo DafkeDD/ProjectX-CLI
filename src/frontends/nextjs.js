@@ -65,7 +65,9 @@ export const nextjs = {
         const root = path.join(projectDir, DIR)
         const tailwind = answers.styling === 'tailwind'
         const prettier = prettierSteps({ root, tailwind, exec, ignore: answers.ui ? UI_PRETTIER_IGNORE : [] })
-        const playwright = playwrightSteps({ root, frontend: 'nextjs', exec })
+        // Met een backend (in ./backend): de startpagina spreekt hem aan, de tests starten hem mee
+        const backend = Boolean(answers.backend)
+        const playwright = playwrightSteps({ root, frontend: 'nextjs', backend, exec })
         return [
             {
                 seconds: 45,
@@ -92,14 +94,22 @@ export const nextjs = {
                   ]
                 : []),
             // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website, en de startpagina in de gekozen stijl (licht en donker)
-            timed(intlStep({ root, tailwind, ui: answers.ui, palette: answers.palette, exec }), 10),
+            timed(intlStep({ root, tailwind, ui: answers.ui, palette: answers.palette, backend, exec }), 10),
             ...(answers.ui ? [timed(uiStep({ root, tailwind, exec, fetch }), 35)] : []),
             timed(playwright.install, 30),
             timed(prettier.install, 10),
             // Alles wat hierboven gemaakt werd in de stijl van Prettier
             timed(prettier.format, 6),
             // npm run dev moet werken: sommige fouten (zoals ongeldige CSS) toont alleen de dev-server
-            timed(devCheckStep({ root, start, ...(fetch && { fetch }) }), 20),
+            timed(
+                devCheckStep({
+                    root,
+                    backendRoot: backend ? path.join(projectDir, 'backend') : null,
+                    start,
+                    ...(fetch && { fetch })
+                }),
+                20
+            ),
             // Altijd als laatste: de app test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
             timed(playwright.selftest, 70)
         ]

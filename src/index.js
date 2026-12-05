@@ -43,12 +43,14 @@ export async function main({
     })
     const backend = backendRegistry[backendChoice] ?? null
     const backendAnswers = (await backend?.ask?.({ projectDir, prompts })) ?? {}
+    // De frontend wordt aan de backend gekoppeld: de startpagina spreekt hem aan
+    if (backend) answers.backend = backend.id
 
-    // Alles in één keer, met één voortgangsbalk: eerst de frontend, dan de backend
+    // Alles in één keer, met één voortgangsbalk: eerst de backend (de tests van de frontend starten hem mee), dan de frontend
     log('')
     await execute([
-        ...(frontend.steps?.({ projectDir, answers }) ?? []),
-        ...(backend?.steps?.({ projectDir, answers: backendAnswers }) ?? [])
+        ...(backend?.steps?.({ projectDir, answers: backendAnswers }) ?? []),
+        ...(frontend.steps?.({ projectDir, answers }) ?? [])
     ])
 
     const next = []

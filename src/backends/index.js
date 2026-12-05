@@ -1,5 +1,8 @@
 import { express } from './express.js'
-import { nestjs } from './nestjs.js'
+import { nestjs, PORT } from './nestjs.js'
+
+/** Waar de frontend de backend vindt tijdens het ontwikkelen. */
+export const API_URL = `http://localhost:${PORT}`
 
 // De lijst van backends in het keuzemenu (in deze volgorde). Een nieuwe backend: één bestand erbij en één regel hier.
 export const backends = { [nestjs.id]: nestjs, [express.id]: express }

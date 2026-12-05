@@ -4,12 +4,23 @@
  * als ProjectX UI (--bg, --surface, --text, --accent ...), dus licht en donker volgen vanzelf.
  */
 
+/** De status van de backend op de startpagina (alleen getoond als er een backend is), per taal. */
+export const BACKEND_MESSAGES = {
+    en: { backendChecking: 'Checking the backend…', backendOk: 'Backend connected', backendDown: 'Backend not reachable' },
+    nl: { backendChecking: 'Backend controleren…', backendOk: 'Backend verbonden', backendDown: 'Backend niet bereikbaar' },
+    fr: { backendChecking: 'Vérification du backend…', backendOk: 'Backend connecté', backendDown: 'Backend injoignable' },
+    de: { backendChecking: 'Backend wird geprüft…', backendOk: 'Backend verbunden', backendDown: 'Backend nicht erreichbar' }
+}
+
+/** De sleutel van de tekst per toestand van de backend. */
+export const BACKEND_KEYS = { checking: 'backendChecking', ok: 'backendOk', down: 'backendDown' }
+
 /** De extra teksten van de startpagina, per taal (de titel en intro staan per frontend). */
 export const STARTER_MESSAGES = {
-    en: { palette: 'Style', badge: 'Ready to build', theme: 'Light or dark', github: 'ProjectX on GitHub', footer: 'Made with ProjectX CLI' },
-    nl: { palette: 'Stijl', badge: 'Klaar om te bouwen', theme: 'Licht of donker', github: 'ProjectX op GitHub', footer: 'Gemaakt met ProjectX CLI' },
-    fr: { palette: 'Style', badge: 'Prêt à construire', theme: 'Clair ou sombre', github: 'ProjectX sur GitHub', footer: 'Créé avec ProjectX CLI' },
-    de: { palette: 'Stil', badge: 'Bereit zum Bauen', theme: 'Hell oder dunkel', github: 'ProjectX auf GitHub', footer: 'Erstellt mit ProjectX CLI' }
+    en: { palette: 'Style', badge: 'Ready to build', theme: 'Light or dark', github: 'ProjectX on GitHub', footer: 'Made with ProjectX CLI', ...BACKEND_MESSAGES.en },
+    nl: { palette: 'Stijl', badge: 'Klaar om te bouwen', theme: 'Licht of donker', github: 'ProjectX op GitHub', footer: 'Gemaakt met ProjectX CLI', ...BACKEND_MESSAGES.nl },
+    fr: { palette: 'Style', badge: 'Prêt à construire', theme: 'Clair ou sombre', github: 'ProjectX sur GitHub', footer: 'Créé avec ProjectX CLI', ...BACKEND_MESSAGES.fr },
+    de: { palette: 'Stil', badge: 'Bereit zum Bauen', theme: 'Hell oder dunkel', github: 'ProjectX auf GitHub', footer: 'Erstellt mit ProjectX CLI', ...BACKEND_MESSAGES.de }
 }
 
 export const GITHUB_URL = 'https://github.com/DafkeDD/ProjectX-CLI'
@@ -143,6 +154,30 @@ ${root(":root[data-theme='dark']")} .sun {
 
 ${root(":root[data-theme='dark']")} .moon {
     display: none;
+}
+
+.backend {
+    margin: 1.25rem 0 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    color: var(--text-2);
+}
+
+.dot {
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 999px;
+    background: var(--text-3);
+}
+
+.backend[data-state='ok'] .dot {
+    background: #16a34a;
+}
+
+.backend[data-state='down'] .dot {
+    background: #dc2626;
 }
 
 .buttons {

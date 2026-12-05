@@ -73,8 +73,9 @@ import { healthRouter } from './routes/health.js'
 /** De app zonder te luisteren, zodat de tests hem rechtstreeks kunnen aanspreken. */
 export function createApp() {
     const app = express()
-    // De frontend mag de API aanspreken (meerdere adressen: met komma's, bv. FRONTEND_URL=http://localhost:3000,https://...)
-    app.use(cors({ origin: (process.env.FRONTEND_URL ?? 'http://localhost:3000').split(',') }))
+    // Wie de API mag aanspreken: online de adressen in FRONTEND_URL (met komma's, bv. https://mijnsite.be),
+    // tijdens het ontwikkelen elke poort op localhost (npm run dev, de Playwright-tests ...)
+    app.use(cors({ origin: process.env.FRONTEND_URL?.split(',') ?? /^http:\\/\\/localhost(:\\d+)?$/ }))
     app.use(express.json())
 
     app.get('/', (_req, res) => {
@@ -164,7 +165,7 @@ export const express = {
     },
 
     summary: () => [
-        `Backend: Node.js met Express (laatste versie, TypeScript) op poort ${PORT}, CORS voor http://localhost:3000`,
+        `Backend: Node.js met Express (laatste versie, TypeScript) op poort ${PORT}, CORS voor localhost (online: FRONTEND_URL)`,
         'API: GET /api/health',
         'Tests: npm test (Vitest en supertest)'
     ],

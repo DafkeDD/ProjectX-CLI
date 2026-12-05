@@ -12,7 +12,8 @@ import {
     THEME_STORAGE_KEY,
     themeCss
 } from '../palettes.js'
-import { BASE_CSS, GITHUB_URL, ICONS, STARTER_MESSAGES, starterCss } from '../starter.js'
+import { BACKEND_KEYS, BASE_CSS, GITHUB_URL, ICONS, STARTER_MESSAGES, starterCss } from '../starter.js'
+import { API_URL } from '../backends/index.js'
 
 /**
  * next-intl, altijd en zonder vraag, zoals op de UI-website: vier talen (EN, NL, FR, DE), standaard Nederlands, en de
@@ -181,11 +182,56 @@ export default async function RootLayout({
 const svg = (inner, className) =>
     `<svg${className ? ` className={styles.${className}}` : ''} width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='2' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'>${inner}</svg>`
 
+/** Met een backend: het adres van de API en een kleine helper om hem aan te spreken. */
+const API_TS = `/**
+ * De backend (./backend). Online zet je NEXT_PUBLIC_API_URL op het adres van je API (in .env.local of bij je host).
+ */
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? '${API_URL}'
+
+/** Vraagt een pad van de API op en geeft de JSON terug, bv. await api<{ status: string }>('/api/health'). */
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+    const response = await fetch(\`\${API_URL}\${path}\`, init)
+    if (!response.ok) throw new Error(\`\${path}: HTTP \${response.status}\`)
+    return response.json() as Promise<T>
+}
+`
+
+/** Met een backend: toont op de startpagina of de backend bereikbaar is (in de browser, via /api/health). */
+const BACKEND_STATUS = `'use client'
+
+import { useEffect, useState } from 'react'
+import { api } from '@/lib/api'
+import styles from './page.module.css'
+
+type State = 'checking' | 'ok' | 'down'
+
+export function BackendStatus({ labels }: { labels: Record<State, string> }) {
+    const [state, setState] = useState<State>('checking')
+
+    useEffect(() => {
+        let active = true
+        api<{ status: string }>('/api/health')
+            .then(body => active && setState(body.status === 'ok' ? 'ok' : 'down'))
+            .catch(() => active && setState('down'))
+        return () => {
+            active = false
+        }
+    }, [])
+
+    return (
+        <p className={styles.backend} data-testid='backend-status' data-state={state} aria-live='polite'>
+            <span className={styles.dot} aria-hidden='true' />
+            {labels[state]}
+        </p>
+    )
+}
+`
+
 /** De startpagina (met en zonder ProjectX UI): één kaart in het midden met titel, taal, stijl, licht/donker en knoppen. */
-const PAGE = `import { useTranslations } from 'next-intl'
+const page = ({ backend }) => `import { useTranslations } from 'next-intl'
 import { setRequestLocale } from 'next-intl/server'
 import { use } from 'react'
-import { LanguageSwitcher } from './language-switcher'
+${backend ? "import { BackendStatus } from './backend-status'\n" : ''}import { LanguageSwitcher } from './language-switcher'
 import { PaletteSwitcher } from './palette-switcher'
 import { ThemeToggle } from './theme-toggle'
 import styles from './page.module.css'
@@ -211,7 +257,16 @@ export default function Home({ params }: { params: Promise<{ locale: string }> }
                     <PaletteSwitcher label={t('palette')} />
                     <ThemeToggle label={t('theme')} />
                 </div>
-
+${
+    backend
+        ? `
+                {/* Spreekt de backend aan (GET /api/health) */}
+                <BackendStatus
+                    labels={{ checking: t('${BACKEND_KEYS.checking}'), ok: t('${BACKEND_KEYS.ok}'), down: t('${BACKEND_KEYS.down}') }}
+                />
+`
+        : ''
+}
                 <div className={styles.buttons}>
                     <a className={styles.primary} href='https://nextjs.org/docs' target='_blank' rel='noreferrer'>
                         {t('docs')}
@@ -411,7 +466,7 @@ export function globalsCss({ tailwind, ui, palette }) {
 }
 
 /** Alle bestanden die next-intl en de startpagina in de frontend zetten (paden vanaf ./frontend). */
-export function intlFiles({ tailwind = false, ui = false, palette = PALETTES[0].id } = {}) {
+export function intlFiles({ tailwind = false, ui = false, palette = PALETTES[0].id, backend = false } = {}) {
     return {
         'src/i18n/routing.ts': ROUTING,
         'src/i18n/request.ts': REQUEST,
@@ -419,11 +474,12 @@ export function intlFiles({ tailwind = false, ui = false, palette = PALETTES[0].
         'src/proxy.ts': PROXY,
         'src/app/globals.css': globalsCss({ tailwind, ui, palette }),
         'src/app/[locale]/layout.tsx': layout({ ui, palette }),
-        'src/app/[locale]/page.tsx': PAGE,
+        'src/app/[locale]/page.tsx': page({ backend }),
         'src/app/[locale]/page.module.css': starterCss({ module: true }),
         'src/app/[locale]/language-switcher.tsx': SWITCHER,
         'src/app/[locale]/palette-switcher.tsx': paletteSwitcher({ ui, palette }),
         'src/app/[locale]/theme-toggle.tsx': toggle({ ui }),
+        ...(backend ? { 'src/lib/api.ts': API_TS, 'src/app/[locale]/backend-status.tsx': BACKEND_STATUS } : {}),
         ...Object.fromEntries(
             LOCALES.map(locale => [`messages/${locale}.json`, JSON.stringify(MESSAGES[locale], null, 4) + '\n'])
         )
@@ -448,13 +504,13 @@ export function patchNextConfig(content) {
 }
 
 /** De stap: next-intl installeren, de app op vier talen zetten en de startpagina in de gekozen stijl. `root` is ./frontend. */
-export function intlStep({ root, tailwind, ui = false, palette, exec }) {
+export function intlStep({ root, tailwind, ui = false, palette, backend = false, exec }) {
     return {
         title: `next-intl installeren (${LOCALES.map(locale => locale.toUpperCase()).join(', ')})`,
         run: async () => {
             await exec('npm', ['install', 'next-intl@latest'], { cwd: root })
             for (const rel of REPLACED) await fs.rm(path.join(root, rel), { force: true })
-            await writeFiles(root, intlFiles({ tailwind, ui, palette }))
+            await writeFiles(root, intlFiles({ tailwind, ui, palette, backend }))
             const config = path.join(root, 'next.config.ts')
             await fs.writeFile(config, patchNextConfig(await fs.readFile(config, 'utf8')))
         }
