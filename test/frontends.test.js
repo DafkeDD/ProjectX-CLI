@@ -101,14 +101,17 @@ test('na de frontend: welke backend (NestJS, Express of geen)', async () => {
     assert.ok(!steps.some(step => step.title.includes('NestJS')))
 })
 
-test('met NestJS: eerst de stappen van de frontend, dan die van de backend; startregels voor allebei', async () => {
+test('met NestJS: eerst de backend, dan de frontend (gekoppeld); startregels voor allebei', async () => {
     const lines = []
     const steps = []
     const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos', [BACKEND]: 'nestjs' }, lines, steps)
     assert.equal(result.backend.id, 'nestjs')
+    // de frontend weet dat er een backend is (de startpagina spreekt hem aan)
+    assert.equal(result.answers.backend, 'nestjs')
     const titles = steps.map(step => step.title)
-    const nest = titles.findIndex(title => title.includes('NestJS installeren'))
-    assert.ok(nest > 0 && titles.slice(0, nest).every(title => !title.includes('backend')))
+    assert.match(titles[0], /NestJS installeren/)
+    assert.ok(titles.findIndex(title => title.includes('HTML-site maken')) > titles.findIndex(title => title.includes('/api/health')))
+    assert.ok(lines.some(line => line.includes('npm start')))
     assert.ok(lines.some(line => line.includes('NestJS geïnstalleerd in')))
     assert.ok(lines.some(line => line.includes('Starten (NestJS, eigen terminal)')))
     assert.ok(lines.some(line => line.includes('npm run start:dev')))

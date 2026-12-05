@@ -1,0 +1,83 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { API_URL } from '../src/backends/index.js'
+import { EXPRESS_FILES } from '../src/backends/express.js'
+import { NEST_FILES } from '../src/backends/nestjs.js'
+import { devCheckStep } from '../src/devcheck.js'
+import { files as htmlFiles } from '../src/frontends/html.js'
+import { intlFiles, LOCALES, MESSAGES } from '../src/frontends/nextjs-intl.js'
+import { playwrightFiles } from '../src/playwright.js'
+
+test('de backend draait op http://localhost:3001', () => {
+    assert.equal(API_URL, 'http://localhost:3001')
+})
+
+test('Next.js met backend: api.ts, de status op de startpagina en de teksten in elke taal', () => {
+    const files = intlFiles({ backend: true })
+    assert.match(files['src/lib/api.ts'], /process\.env\.NEXT_PUBLIC_API_URL \?\? 'http:\/\/localhost:3001'/)
+    assert.match(files['src/app/[locale]/backend-status.tsx'], /api<\{ status: string \}>\('\/api\/health'\)/)
+    assert.match(files['src/app/[locale]/page.tsx'], /<BackendStatus/)
+    for (const locale of LOCALES)
+        for (const key of ['backendChecking', 'backendOk', 'backendDown']) assert.ok(MESSAGES[locale].home[key], `${locale}: ${key}`)
+    // zonder backend: niets van dat alles
+    const without = intlFiles({})
+    assert.ok(!('src/lib/api.ts' in without))
+    assert.doesNotMatch(without['src/app/[locale]/page.tsx'], /BackendStatus/)
+})
+
+test('HTML met backend: de status, de API in main.js en npm start (de site via http)', () => {
+    const files = htmlFiles({ styling: 'css', backend: true })
+    assert.match(files['index.html'], /data-testid="backend-status"/)
+    assert.match(files['js/main.js'], /const API_URL = 'http:\/\/localhost:3001'/)
+    assert.equal(JSON.parse(files['package.json']).scripts.start, 'node e2e/serve.mjs 3000')
+    const without = htmlFiles({ styling: 'css' })
+    assert.doesNotMatch(without['index.html'], /backend-status/)
+    assert.doesNotMatch(without['js/main.js'], /API_URL/)
+    assert.deepEqual(JSON.parse(without['package.json']).scripts, {})
+})
+
+test('Playwright met backend: start de backend mee en wacht op "verbonden" vóór de screenshots', () => {
+    for (const frontend of ['nextjs', 'html']) {
+        const files = playwrightFiles({ frontend, messages: { nl: { home: { title: 't', button: 'b' } } }, backend: true })
+        const config = files[frontend === 'nextjs' ? 'playwright.config.ts' : 'playwright.config.mjs']
+        assert.match(config, /command: 'npm --prefix \.\.\/backend run start:dev'/)
+        assert.match(config, /url: 'http:\/\/localhost:3001\/api\/health'/)
+        const spec = files[frontend === 'nextjs' ? 'e2e/home.spec.ts' : 'e2e/home.spec.mjs']
+        assert.match(spec, /getByTestId\('backend-status'\)\)\.toHaveAttribute\('data-state', 'ok'\)/)
+        const without = playwrightFiles({ frontend, messages: { nl: { home: { title: 't', button: 'b' } } } })
+        assert.doesNotMatch(Object.values(without).join('\n'), /backend/)
+    }
+})
+
+test('CORS: online FRONTEND_URL, tijdens het ontwikkelen elke poort op localhost', () => {
+    for (const code of [NEST_FILES['src/main.ts'], EXPRESS_FILES['src/app.ts']]) {
+        assert.ok(code.includes("process.env.FRONTEND_URL?.split(',')"))
+        assert.ok(code.includes(String.raw`/^http:\/\/localhost(:\d+)?$/`))
+    }
+    const localhost = /^http:\/\/localhost(:\d+)?$/
+    assert.ok(localhost.test('http://localhost:3000') && localhost.test('http://localhost:3100'))
+    assert.ok(!localhost.test('https://evil.example') && !localhost.test('http://localhost.evil.example'))
+})
+
+test('de dev-controle start eerst de backend (of gebruikt die die al draait) en stopt hem daarna', async () => {
+    const started = []
+    const stopped = []
+    let backendUp = false
+    const start = (cmd, args, options) => {
+        started.push(`${args.join(' ')} @ ${options.cwd}`)
+        if (args.includes('start:dev')) backendUp = true
+        return { output: () => '', stop: async () => stopped.push(args.join(' ')) }
+    }
+    const fetch = async url => {
+        if (url.includes('/api/health') && !backendUp) throw new Error('ECONNREFUSED')
+        return { status: 200, text: async () => 'ok' }
+    }
+    await devCheckStep({ root: 'F', backendRoot: 'B', start, fetch, browse: async () => [], interval: 1 }).run()
+    assert.deepEqual(started, ['run start:dev @ B', 'run dev -- -p 3101 @ F'])
+    assert.deepEqual(stopped.sort(), ['run dev -- -p 3101', 'run start:dev'])
+
+    // draait de backend al: niet nog eens starten
+    started.length = 0
+    await devCheckStep({ root: 'F', backendRoot: 'B', start, fetch, browse: async () => [], interval: 1 }).run()
+    assert.deepEqual(started, ['run dev -- -p 3101 @ F'])
+})
