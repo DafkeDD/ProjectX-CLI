@@ -1,6 +1,6 @@
 {
     "name": "projectx-cli",
-    "version": "0.13.0",
+    "version": "0.13.1",
     "description": "Interactieve CLI van ProjectX: kies opties in een menu en de CLI zet alles voor je klaar",
     "license": "MIT",
     "type": "module",
