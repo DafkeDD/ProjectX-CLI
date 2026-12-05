@@ -114,5 +114,5 @@ test('met NestJS: eerst de backend, dan de frontend (gekoppeld); startregels voo
     assert.ok(lines.some(line => line.includes('npm start')))
     assert.ok(lines.some(line => line.includes('NestJS geïnstalleerd in')))
     assert.ok(lines.some(line => line.includes('Starten (NestJS, eigen terminal)')))
-    assert.ok(lines.some(line => line.includes('npm run start:dev')))
+    assert.ok(lines.some(line => line.includes('npm run dev')))
 })

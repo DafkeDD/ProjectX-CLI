@@ -26,7 +26,7 @@ test('NestJS: installeren, eigen bestanden, Prettier, controle en de dev-server'
             // nest new maakt de map
             if (args.includes('new')) {
                 mkdirSync(path.join(dir, 'backend', 'src'), { recursive: true })
-                writeFileSync(path.join(dir, 'backend', 'package.json'), '{"scripts":{}}')
+                writeFileSync(path.join(dir, 'backend', 'package.json'), '{"scripts":{"start:dev":"nest start --watch"}}')
             }
         }
         const started = []
@@ -55,6 +55,8 @@ test('NestJS: installeren, eigen bestanden, Prettier, controle en de dev-server'
         for (const rel of ['src/health/health.controller.ts', 'src/health/health.controller.spec.ts', 'test/health.e2e-spec.ts'])
             assert.ok(existsSync(path.join(root, rel)), rel)
         assert.match(readFileSync(path.join(root, '.prettierignore'), 'utf8'), /^dist$/m)
+        // npm run dev, net als de frontend
+        assert.equal(JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).scripts.dev, 'nest start --watch')
         // de dev-server op een eigen poort
         assert.deepEqual(started[0].args, ['run', 'start:dev'])
         assert.equal(started[0].options.env.PORT, '3201')
@@ -130,6 +132,7 @@ test('Express: eigen bestanden, pakketten op @latest, Prettier, controle en de d
         const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'))
         assert.equal(pkg.type, 'module')
         assert.equal(pkg.scripts['start:dev'], 'tsx watch src/server.ts')
+        assert.equal(pkg.scripts.dev, 'tsx watch src/server.ts')
         assert.ok(readFileSync(path.join(root, 'src/server.ts'), 'utf8').includes(`process.env.PORT ?? ${PORT}`))
         assert.match(readFileSync(path.join(root, 'src/app.ts'), 'utf8'), /cors\(/)
         for (const rel of ['src/routes/health.ts', 'test/app.test.ts', 'tsconfig.json', '.gitignore'])
