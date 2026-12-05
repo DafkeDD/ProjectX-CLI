@@ -20,12 +20,17 @@ const FRONTEND = 'Welke frontend wil je installeren?'
 const STYLING = 'Plain CSS of Tailwind?'
 const UI = 'ProjectX UI installeren?'
 const STYLE = 'Welke stijl?'
+const BACKEND = 'Welke backend wil je installeren?'
 
-const run = (answers, lines = []) => {
-    const prompts = fakePrompts(answers)
-    return main({ projectDir: 'X:/test', execute: async () => {}, prompts, log: line => lines.push(line) }).then(
-        result => ({ ...result, asked: prompts.asked.map(item => item.message), prompts, lines })
-    )
+/** Zonder backend in `answers`: geen backend. `steps` krijgt alle stappen die uitgevoerd zouden worden. */
+const run = (answers, lines = [], steps = []) => {
+    const prompts = fakePrompts({ [BACKEND]: 'none', ...answers })
+    return main({
+        projectDir: 'X:/test',
+        execute: async all => steps.push(...all),
+        prompts,
+        log: line => lines.push(line)
+    }).then(result => ({ ...result, asked: prompts.asked.map(item => item.message), prompts, lines, steps }))
 }
 
 test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
@@ -39,7 +44,7 @@ test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
 
 test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee, dan de stijl', async () => {
     const { prompts, asked } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [UI]: 'yes', [STYLE]: 'oceaan' })
-    assert.deepEqual(asked, [FRONTEND, STYLING, UI, STYLE])
+    assert.deepEqual(asked, [FRONTEND, STYLING, UI, STYLE, BACKEND])
     assert.deepEqual(
         prompts.asked[1].choices.map(choice => choice.value),
         ['tailwind', 'css']
@@ -59,7 +64,7 @@ test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee, dan 
 test('HTML: geen ProjectX UI-vraag (de projectx-ui CLI kopieert React-componenten)', async () => {
     const lines = []
     const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos' }, lines)
-    assert.deepEqual(result.asked, [FRONTEND, STYLING, STYLE])
+    assert.deepEqual(result.asked, [FRONTEND, STYLING, STYLE, BACKEND])
     assert.equal(result.frontend, frontends.html)
     assert.equal(result.answers.styling, 'css')
     assert.equal(result.answers.palette, 'bos')
@@ -83,4 +88,28 @@ test('de keuzes worden teruggegeven en gemeld', async () => {
         assert.ok(lines.some(line => line.includes('Stijl: Roos')))
         assert.ok(lines.some(line => line.includes(ui === 'yes' ? 'src/components/ui' : 'niet geïnstalleerd')))
     }
+})
+
+test('na de frontend: welke backend (NestJS of geen)', async () => {
+    const { prompts, backend, steps } = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos' })
+    const question = prompts.asked.find(item => item.message === BACKEND)
+    assert.deepEqual(
+        question.choices.map(choice => choice.value),
+        ['nestjs', 'none']
+    )
+    assert.equal(backend, null)
+    assert.ok(!steps.some(step => step.title.includes('NestJS')))
+})
+
+test('met NestJS: eerst de stappen van de frontend, dan die van de backend; startregels voor allebei', async () => {
+    const lines = []
+    const steps = []
+    const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos', [BACKEND]: 'nestjs' }, lines, steps)
+    assert.equal(result.backend.id, 'nestjs')
+    const titles = steps.map(step => step.title)
+    const nest = titles.findIndex(title => title.includes('NestJS installeren'))
+    assert.ok(nest > 0 && titles.slice(0, nest).every(title => !title.includes('backend')))
+    assert.ok(lines.some(line => line.includes('NestJS geïnstalleerd in')))
+    assert.ok(lines.some(line => line.includes('Starten (NestJS, eigen terminal)')))
+    assert.ok(lines.some(line => line.includes('npm run start:dev')))
 })

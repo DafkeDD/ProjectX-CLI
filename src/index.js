@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import pc from 'picocolors'
 import { select } from './prompts.js'
 import { frontends } from './frontends/index.js'
+import { backends, NO_BACKEND } from './backends/index.js'
 import { runSteps } from './progress.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -22,6 +23,7 @@ export async function main({
     projectDir = process.cwd(),
     prompts = { select },
     registry = frontends,
+    backendRegistry = backends,
     execute = steps => runSteps(steps, { log }),
     log = console.log
 } = {}) {
@@ -35,16 +37,36 @@ export async function main({
     const frontend = registry[frontendChoice]
     const answers = (await frontend.ask?.({ projectDir, prompts })) ?? {}
 
-    log('')
-    await execute(frontend.steps?.({ projectDir, answers }) ?? [])
+    const backendChoice = await prompts.select({
+        message: 'Welke backend wil je installeren?',
+        choices: choicesOf({ ...backendRegistry, [NO_BACKEND.id]: NO_BACKEND })
+    })
+    const backend = backendRegistry[backendChoice] ?? null
+    const backendAnswers = (await backend?.ask?.({ projectDir, prompts })) ?? {}
 
-    log(`\n${pc.green('✔')} ${frontend.label} geïnstalleerd in ${pc.bold('./' + frontend.dir)}`)
-    for (const line of frontend.summary?.(answers) ?? []) log(`${pc.green('✔')} ${line}`)
-    const next = typeof frontend.next === 'function' ? frontend.next(answers) : (frontend.next ?? [])
-    if (next.length) {
-        log(pc.dim('\nStarten:'))
-        for (const line of next) log(pc.dim('  ' + line))
+    // Alles in één keer, met één voortgangsbalk: eerst de frontend, dan de backend
+    log('')
+    await execute([
+        ...(frontend.steps?.({ projectDir, answers }) ?? []),
+        ...(backend?.steps?.({ projectDir, answers: backendAnswers }) ?? [])
+    ])
+
+    const next = []
+    for (const [part, partAnswers] of [
+        [frontend, answers],
+        [backend, backendAnswers]
+    ]) {
+        if (!part) continue
+        log(`\n${pc.green('✔')} ${part.label} geïnstalleerd in ${pc.bold('./' + part.dir)}`)
+        for (const line of part.summary?.(partAnswers) ?? []) log(`${pc.green('✔')} ${line}`)
+        const lines = typeof part.next === 'function' ? part.next(partAnswers) : (part.next ?? [])
+        if (lines.length) next.push({ label: part.label, lines })
+    }
+    // Twee delen: elk in een eigen terminal
+    for (const { label, lines } of next) {
+        log(pc.dim(next.length > 1 ? `\nStarten (${label}, eigen terminal):` : '\nStarten:'))
+        for (const line of lines) log(pc.dim('  ' + line))
     }
     log('')
-    return { frontend, answers }
+    return { frontend, answers, backend, backendAnswers }
 }
