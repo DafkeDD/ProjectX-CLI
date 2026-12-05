@@ -1,4 +1,5 @@
 import { createRequire } from 'node:module'
+import net from 'node:net'
 import path from 'node:path'
 import { API_URL } from './backends/index.js'
 import { start as startProcess } from './runner.js'
@@ -46,8 +47,19 @@ export async function browseDev({ root, url }) {
     }
 }
 
+/** Is de poort vrij? (Probeer er zelf even op te luisteren, zoals de backend dat doet.) */
+export function isPortFree(port) {
+    return new Promise(resolve => {
+        const server = net.createServer()
+        server.once('error', () => resolve(false))
+        server.once('listening', () => server.close(() => resolve(true)))
+        server.listen(port)
+    })
+}
+
 /** Start de backend (npm run start:dev) en wacht tot /api/health antwoordt. Geeft het proces terug (of null als er al één draait). */
-async function startBackend({ backendRoot, start, fetch, timeout, interval }) {
+async function startBackend({ backendRoot, start, fetch, timeout, interval, portFree, portWait }) {
+    const port = Number(new URL(API_URL).port)
     const healthy = async () => {
         try {
             return (await fetch(`${API_URL}/api/health`)).status === 200
@@ -55,8 +67,16 @@ async function startBackend({ backendRoot, start, fetch, timeout, interval }) {
             return false
         }
     }
-    // Draait de backend al (bv. in je eigen terminal), dan die gebruiken
-    if (await healthy()) return null
+    // Draait de backend al (bv. in je eigen terminal), dan die gebruiken. Is de poort nog bezet zonder antwoord, dan
+    // wachten: de backend van de Playwright-tests stopt net (op Windows duurt dat enkele seconden).
+    const until = Date.now() + portWait
+    for (;;) {
+        if (await healthy()) return null
+        if (await portFree(port)) break
+        if (Date.now() > until)
+            throw new Error(`poort ${port} is bezet door een ander programma: stop dat en probeer opnieuw`)
+        await sleep(interval)
+    }
     const server = start('npm', ['run', 'start:dev'], { cwd: backendRoot })
     const deadline = Date.now() + timeout
     while (Date.now() < deadline) {
@@ -64,7 +84,7 @@ async function startBackend({ backendRoot, start, fetch, timeout, interval }) {
         // Een ander programma gebruikt de poort al: meteen stoppen, met een duidelijke melding
         if (server.output().includes('EADDRINUSE')) {
             await server.stop()
-            throw new Error(`poort ${new URL(API_URL).port} is bezet door een ander programma: stop dat en probeer opnieuw`)
+            throw new Error(`poort ${port} is bezet door een ander programma: stop dat en probeer opnieuw`)
         }
         await sleep(interval)
     }
@@ -81,13 +101,15 @@ export function devCheckStep({
     browse = browseDev,
     port = DEV_PORT,
     timeout = 180_000,
-    interval = 1000
+    interval = 1000,
+    portFree = isPortFree,
+    portWait = 30_000
 }) {
     return {
         title: 'Controle: npm run dev zonder fouten (ook in de browser)',
         run: async () => {
             // De startpagina spreekt de backend aan: die moet dus ook draaien
-            const backend = backendRoot ? await startBackend({ backendRoot, start, fetch, timeout, interval }) : null
+            const backend = backendRoot ? await startBackend({ backendRoot, start, fetch, timeout, interval, portFree, portWait }) : null
             const server = start('npm', ['run', 'dev', '--', '-p', String(port)], { cwd: root })
             try {
                 const deadline = Date.now() + timeout
