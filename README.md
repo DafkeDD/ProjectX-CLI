@@ -80,12 +80,26 @@ van [ProjectX UI](https://github.com/DafkeDD/ProjectX-UI) in `src/components/ui`
 | **Next.js** | `create-next-app@latest`: TypeScript, App Router, `src/`, ESLint. Starten: `cd frontend`, `npm run dev`.                                                                                                         |
 | **HTML**    | `index.html`, `css/style.css`, `js/main.js`, zonder framework. Plain CSS: geen pakketten, open `index.html`. Tailwind: de Tailwind CLI bouwt `src/input.css` naar `css/style.css` (`npm run dev` houdt die bij). |
 
+### Backend
+
+Na de frontend vraagt de wizard **welke backend**: NestJS, of geen. De backend komt in **`./backend`** (een bestaande
+`./backend` wordt nooit overschreven) en de CLI installeert alles in één keer met de frontend.
+
+| Backend    | Wat je krijgt                                                                                                                                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **NestJS** | `@nestjs/cli@latest`: TypeScript (strict), ESM, Vitest, oxlint. Poort **3001** (Next.js zit op 3000, `PORT` wijzigt dat), CORS voor `http://localhost:3000` (`FRONTEND_URL`, met komma's), `GET /api/health` met tests. Starten: `cd backend`, `npm run start:dev`. |
+
+Ook de backend krijgt Prettier met dezelfde instellingen. De CLI controleert hem op het einde: build, lint, de tests
+(unit en e2e) en `npm run start:dev` met een antwoord op `/api/health`.
+
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
 src/index.js          # de wizard (vragen en verloop)
 src/prompts.js        # de vragen (laag rond @inquirer/prompts)
 src/runner.js         # voert commando's (npx, npm) stil uit
 src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend (+ talen)
+src/backends/         # de keuzes van de backendvraag: index.js is de lijst, één bestand per backend
+src/backend-check.js  # controle dat de backend start en /api/health beantwoordt
 src/prettier.js       # Prettier-instellingen en -stappen
 src/playwright.js     # de Playwright-config, de test per taal en de zelftest
 src/palettes.js       # de stijlen (kleurthema's van ProjectX UI) en licht/donker
