@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import pc from 'picocolors'
-import { select } from './prompts.js'
+import { input, select } from './prompts.js'
 import { frontends } from './frontends/index.js'
 import { backends, NO_BACKEND } from './backends/index.js'
 import { askPush, pushSteps, repoUrl } from './github.js'
@@ -12,6 +12,9 @@ export const { version } = JSON.parse(readFileSync(new URL('../package.json', im
 const choicesOf = registry =>
     Object.values(registry).map(item => ({ name: item.label, value: item.id, description: item.description }))
 
+/** De echte vragen (toetsenbord). Elke soort vraag die de wizard of een onderdeel stelt, moet hierin staan. */
+export const DEFAULT_PROMPTS = { select, input }
+
 // De stappen met één voortgangsbalk voor alles (zie progress.js)
 export { runSteps }
 
@@ -22,7 +25,7 @@ export { runSteps }
  */
 export async function main({
     projectDir = process.cwd(),
-    prompts = { select },
+    prompts = DEFAULT_PROMPTS,
     registry = frontends,
     backendRegistry = backends,
     execute = steps => runSteps(steps, { log }),
