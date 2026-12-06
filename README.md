@@ -47,8 +47,9 @@ Met `npx` zet je het commando achter het pakket: `npx --allow-git=all github:Daf
 **`stijl`** werkt in de projectmap (met `./frontend`) of in de frontend zelf. Stijlen: `dafkedd`, `neutraal`, `oceaan`,
 `roos`, `bos`, `terra`; zonder naam kies je uit een lijst. De CLI past de standaardstijl aan in de bestanden die hij
 aanmaakte (de layout of `index.html`, de keuzelijst en de CSS) en maakt ze op met Prettier. Daarna: met Tailwind in HTML
-`npm run build`, en `npm run test:e2e:update` voor de nieuwe screenshots. Een stijl die je in de browser al koos, blijft
-daar staan.
+`npm run build`, en `npm run test:e2e:update` voor de nieuwe screenshots. De browser toont meteen de nieuwe stijl: een
+keuze op de pagina geldt alleen zolang de standaard niet verandert (ook een nieuw project op dezelfde poort begint dus
+met de stijl die je in de CLI koos).
 
 ## Structuur
 
