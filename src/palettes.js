@@ -196,8 +196,11 @@ export const FALLBACK_CSS_PATTERN = /\/\* De stijlen \(licht en donker\), van Pr
  * keuze, anders die van het systeem. Dezelfde sleutels als ProjectX UI, zodat beide hetzelfde onthouden.
  * In Next.js staat dit in de layout zelf (een servercomponent), niet in de ThemeScript van de UI: dat is een
  * client-component, en dan meldt React "Encountered a script tag".
+ * De stijl uit de CLI gaat voor: een bewaarde keuze telt alleen zolang de standaard (data-palette op <html>) dezelfde is
+ * als toen ze gemaakt werd. Een nieuw project op dezelfde poort of `projectx stijl` zet zo de CLI-keuze weer voorop.
  */
-export const THEME_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);r.setAttribute('data-theme',d?'dark':'light');r.style.colorScheme=d?'dark':'light';var p=localStorage.getItem('${PALETTE_STORAGE_KEY}');if(p)r.setAttribute('data-palette',p)}catch(e){}})()`
+export const PALETTE_DEFAULT_KEY = `${PALETTE_STORAGE_KEY}-default`
+export const THEME_SCRIPT = `(function(){try{var r=document.documentElement;var t=localStorage.getItem('${THEME_STORAGE_KEY}');var d=t==='dark'||(t!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);r.setAttribute('data-theme',d?'dark':'light');r.style.colorScheme=d?'dark':'light';var b=r.getAttribute('data-palette');if(localStorage.getItem('${PALETTE_DEFAULT_KEY}')!==b){localStorage.removeItem('${PALETTE_STORAGE_KEY}');localStorage.setItem('${PALETTE_DEFAULT_KEY}',b)}var p=localStorage.getItem('${PALETTE_STORAGE_KEY}');if(p)r.setAttribute('data-palette',p)}catch(e){}})()`
 
 /** Tailwind: dark: volgt de knop (data-theme), en de kleuren als utilities (bg-surface, text-text-2, bg-accent ...). */
 export const TAILWIND_THEME = `@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
