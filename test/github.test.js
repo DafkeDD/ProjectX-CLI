@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { askPush, pushSteps, REPO_NAME, repoUrl, suggestName } from '../src/github.js'
-import { main } from '../src/index.js'
+import { DEFAULT_PROMPTS, main } from '../src/index.js'
 import { run } from '../src/runner.js'
 
 const PUSH = 'Wil je het project naar een repo pushen?'
@@ -140,4 +140,9 @@ test('de wizard: de pushvragen na de backend, en pas na de installatie "nu pushe
         if (expectPush) assert.deepEqual(executed[1], ['push'])
         assert.equal(result.pushed, expectPush)
     }
+})
+
+test('de echte wizard kan de naam vragen (input), niet alleen keuzes (select)', () => {
+    assert.equal(typeof DEFAULT_PROMPTS.select, 'function')
+    assert.equal(typeof DEFAULT_PROMPTS.input, 'function')
 })
