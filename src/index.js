@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs'
 import pc from 'picocolors'
-import { input, select } from './prompts.js'
+import { input, password, select } from './prompts.js'
 import { frontends } from './frontends/index.js'
 import { backends, NO_BACKEND } from './backends/index.js'
+import { askDatabase, databases } from './databases/index.js'
 import { askPush, pushSteps, repoUrl } from './github.js'
 import { runSteps } from './progress.js'
 
@@ -13,7 +14,7 @@ const choicesOf = registry =>
     Object.values(registry).map(item => ({ name: item.label, value: item.id, description: item.description }))
 
 /** De echte vragen (toetsenbord). Elke soort vraag die de wizard of een onderdeel stelt, moet hierin staan. */
-export const DEFAULT_PROMPTS = { select, input }
+export const DEFAULT_PROMPTS = { select, input, password }
 
 // De stappen met één voortgangsbalk voor alles (zie progress.js)
 export { runSteps }
@@ -28,6 +29,7 @@ export async function main({
     prompts = DEFAULT_PROMPTS,
     registry = frontends,
     backendRegistry = backends,
+    databaseRegistry = databases,
     execute = steps => runSteps(steps, { log }),
     log = console.log,
     github = { askPush, pushSteps }
@@ -51,13 +53,17 @@ export async function main({
     // De frontend wordt aan de backend gekoppeld: de startpagina spreekt hem aan
     if (backend) answers.backend = backend.id
 
+    // Met een backend: welke database (nu enkel PostgreSQL), in Docker of lokaal
+    const database = backend ? await askDatabase({ projectDir, prompts, log, registry: databaseRegistry }) : null
+    if (database) answers.database = database.database
+
     // Pushen: nu enkel GitHub, met een naam die je zelf invult (er gebeurt nog niets op GitHub)
     const push = await github.askPush({ projectDir, prompts, log })
 
     // Alles in één keer, met één voortgangsbalk: eerst de backend (de tests van de frontend starten hem mee), dan de frontend
     log('')
     await execute([
-        ...(backend?.steps?.({ projectDir, answers: backendAnswers }) ?? []),
+        ...(backend?.steps?.({ projectDir, answers: backendAnswers, database }) ?? []),
         ...(frontend.steps?.({ projectDir, answers }) ?? [])
     ])
 
@@ -69,6 +75,8 @@ export async function main({
         if (!part) continue
         log(`\n${pc.green('✔')} ${part.label} geïnstalleerd in ${pc.bold('./' + part.dir)}`)
         for (const line of part.summary?.(partAnswers) ?? []) log(`${pc.green('✔')} ${line}`)
+        if (part === backend && database)
+            for (const line of databaseRegistry[database.database].summary(database)) log(`${pc.green('✔')} ${line}`)
         const lines = typeof part.next === 'function' ? part.next(partAnswers) : (part.next ?? [])
         if (lines.length) next.push({ label: part.label, lines })
     }
@@ -95,5 +103,5 @@ export async function main({
             log(`\n${pc.green('✔')} Gepusht naar ${pc.bold(repoUrl(push))}\n`)
         }
     }
-    return { frontend, answers, backend, backendAnswers, push, pushed }
+    return { frontend, answers, backend, backendAnswers, database, push, pushed }
 }

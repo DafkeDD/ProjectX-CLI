@@ -22,10 +22,11 @@ const UI = 'ProjectX UI installeren?'
 const STYLE = 'Welke stijl?'
 const BACKEND = 'Welke backend wil je installeren?'
 const PUSH = 'Wil je het project naar een repo pushen?'
+const DATABASE = 'Welke database wil je gebruiken?'
 
 /** Zonder backend of push in `answers`: geen backend, niet pushen. `steps` krijgt alle stappen die uitgevoerd zouden worden. */
 const run = (answers, lines = [], steps = []) => {
-    const prompts = fakePrompts({ [BACKEND]: 'none', [PUSH]: 'none', ...answers })
+    const prompts = fakePrompts({ [BACKEND]: 'none', [DATABASE]: 'none', [PUSH]: 'none', ...answers })
     return main({
         projectDir: 'X:/test',
         execute: async all => steps.push(...all),
@@ -107,6 +108,9 @@ test('met NestJS: eerst de backend, dan de frontend (gekoppeld); startregels voo
     const steps = []
     const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos', [BACKEND]: 'nestjs' }, lines, steps)
     assert.equal(result.backend.id, 'nestjs')
+    // met een backend: de databasevraag, meteen na de backend
+    assert.equal(result.asked[result.asked.indexOf(BACKEND) + 1], DATABASE)
+    assert.equal(result.database, null)
     // de frontend weet dat er een backend is (de startpagina spreekt hem aan)
     assert.equal(result.answers.backend, 'nestjs')
     const titles = steps.map(step => step.title)

@@ -24,6 +24,7 @@
     },
     "dependencies": {
         "@inquirer/prompts": "^8.8.1",
+        "pg": "^8.23.1",
         "picocolors": "^1.1.1"
     }
 }
