@@ -22,3 +22,15 @@ export const addScripts = (root, scripts) =>
     updateJson(path.join(root, 'package.json'), pkg => {
         pkg.scripts = { ...(pkg.scripts ?? {}), ...scripts }
     })
+
+/**
+ * Ruimt de lege map `cache` op die Next.js 16.5 in de projectmap maakt als CI=1 staat (de CLI zet dat, zodat niets
+ * interactief wordt): de telemetrie bewaart daar zijn voorkeuren. Alleen een lege map, nooit iets met inhoud.
+ */
+export async function removeEmptyCache(root) {
+    try {
+        await fs.rmdir(path.join(root, 'cache'))
+    } catch {
+        // bestaat niet, of er staat iets in: laten staan
+    }
+}

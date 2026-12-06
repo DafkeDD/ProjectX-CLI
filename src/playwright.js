@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { addScripts, writeFiles } from './files.js'
+import { addScripts, removeEmptyCache, writeFiles } from './files.js'
 import { API_URL } from './backends/index.js'
 import { LOCALES } from './frontends/nextjs-intl.js'
 
@@ -286,7 +286,13 @@ export function playwrightSteps({ root, frontend, messages, backend = false, exe
         },
         selftest: {
             title: 'Zelftest: elke taal, desktop en gsm, met screenshots',
-            run: () => exec('npx', ['playwright', 'test', '--update-snapshots=missing'], { cwd: root })
+            run: async () => {
+                try {
+                    await exec('npx', ['playwright', 'test', '--update-snapshots=missing'], { cwd: root })
+                } finally {
+                    await removeEmptyCache(root)
+                }
+            }
         }
     }
 }

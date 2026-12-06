@@ -72,3 +72,23 @@ test('in de browser: fouten in de console laten de stap falen, en de server stop
 test('in de browser zonder fouten: in orde', async () => {
     await devCheckStep({ root: 'X:/app', start: fakeServer().start, fetch: answer(200), browse: async () => [] }).run()
 })
+
+test('ruimt de lege map cache op die Next.js maakt met CI=1, maar nooit een map met inhoud', async () => {
+    const { mkdtempSync, mkdirSync, writeFileSync, existsSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const path = await import('node:path')
+    const empty = mkdtempSync(path.join(tmpdir(), 'cli-cache-'))
+    const full = mkdtempSync(path.join(tmpdir(), 'cli-cache-'))
+    try {
+        mkdirSync(path.join(empty, 'cache'))
+        mkdirSync(path.join(full, 'cache'))
+        writeFileSync(path.join(full, 'cache', 'iets.json'), '{}')
+        await devCheckStep({ root: empty, start: fakeServer().start, fetch: answer(200) }).run()
+        await devCheckStep({ root: full, start: fakeServer().start, fetch: answer(200) }).run()
+        assert.equal(existsSync(path.join(empty, 'cache')), false)
+        assert.equal(existsSync(path.join(full, 'cache', 'iets.json')), true)
+    } finally {
+        rmSync(empty, { recursive: true, force: true })
+        rmSync(full, { recursive: true, force: true })
+    }
+})

@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import net from 'node:net'
 import path from 'node:path'
 import { API_URL } from './backends/index.js'
+import { removeEmptyCache } from './files.js'
 import { start as startProcess } from './runner.js'
 
 /**
@@ -135,6 +136,7 @@ export function devCheckStep({
             } finally {
                 await server.stop()
                 await backend?.stop()
+                await removeEmptyCache(root)
             }
         }
     }
