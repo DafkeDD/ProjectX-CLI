@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { askPush, pushSteps, REPO_NAME, repoUrl, suggestName } from '../src/github.js'
@@ -86,6 +86,9 @@ test('de push: git init, .gitignore, de eerste commit (echte git), dan gh repo c
     const dir = mkdtempSync(path.join(os.tmpdir(), 'projectx-push-'))
     try {
         writeFileSync(path.join(dir, 'README.md'), '# test\n')
+        // nest build laat dit achter: hoort niet in git
+        mkdirSync(path.join(dir, 'backend'))
+        writeFileSync(path.join(dir, 'backend', 'tsconfig.build.tsbuildinfo'), '{}')
         const gh = []
         // git echt (in de tijdelijke map), gh nagebootst
         const exec = (cmd, args, options) =>
@@ -95,6 +98,7 @@ test('de push: git init, .gitignore, de eerste commit (echte git), dan gh repo c
         for (const step of pushSteps({ projectDir: dir, push: { owner: 'DafkeDD', name: 'nieuw' }, exec })) await step.run()
 
         assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^node_modules\/$/m)
+        assert.match(readFileSync(path.join(dir, '.gitignore'), 'utf8'), /^\*\.tsbuildinfo$/m)
         const git = (...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' }).trim()
         assert.equal(git('branch', '--show-current'), 'main')
         assert.equal(git('log', '--format=%s'), 'Eerste versie (ProjectX CLI)')

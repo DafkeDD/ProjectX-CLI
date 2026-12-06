@@ -33,6 +33,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
+*.tsbuildinfo
 `
 
 /** Is `gh` er, en ben je ingelogd? Geeft je GitHub-naam terug, of een fout met wat je moet doen. */
