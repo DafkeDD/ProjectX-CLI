@@ -3,6 +3,7 @@ import pc from 'picocolors'
 import { select } from './prompts.js'
 import { frontends } from './frontends/index.js'
 import { backends, NO_BACKEND } from './backends/index.js'
+import { askPush, pushSteps, repoUrl } from './github.js'
 import { runSteps } from './progress.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -25,7 +26,8 @@ export async function main({
     registry = frontends,
     backendRegistry = backends,
     execute = steps => runSteps(steps, { log }),
-    log = console.log
+    log = console.log,
+    github = { askPush, pushSteps }
 } = {}) {
     log(pc.bold('\nProjectX CLI') + pc.dim(` v${version}`))
     log(pc.dim(`Projectmap: ${projectDir}\n`))
@@ -45,6 +47,9 @@ export async function main({
     const backendAnswers = (await backend?.ask?.({ projectDir, prompts })) ?? {}
     // De frontend wordt aan de backend gekoppeld: de startpagina spreekt hem aan
     if (backend) answers.backend = backend.id
+
+    // Pushen: nu enkel GitHub, met een naam die je zelf invult (er gebeurt nog niets op GitHub)
+    const push = await github.askPush({ projectDir, prompts, log })
 
     // Alles in één keer, met één voortgangsbalk: eerst de backend (de tests van de frontend starten hem mee), dan de frontend
     log('')
@@ -70,5 +75,22 @@ export async function main({
         for (const line of lines) log(pc.dim('  ' + line))
     }
     log('')
-    return { frontend, answers, backend, backendAnswers }
+
+    // Pas na de installatie, en alleen als je ja zegt: de repo aanmaken en pushen
+    let pushed = false
+    if (push) {
+        const now = await prompts.select({
+            message: `Wil je nu pushen naar GitHub (${push.owner}/${push.name}, privé)?`,
+            choices: [
+                { name: 'Ja', value: 'yes' },
+                { name: 'Nee', value: 'no', description: 'later zelf: git init, gh repo create' }
+            ]
+        })
+        if (now === 'yes') {
+            await execute(github.pushSteps({ projectDir, push }))
+            pushed = true
+            log(`\n${pc.green('✔')} Gepusht naar ${pc.bold(repoUrl(push))}\n`)
+        }
+    }
+    return { frontend, answers, backend, backendAnswers, push, pushed }
 }
