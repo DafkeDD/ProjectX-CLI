@@ -3,6 +3,14 @@
 // Zonder argument start de interactieve wizard (src/index.js).
 import { main, version } from '../src/index.js'
 import { styleCommand } from '../src/style-command.js'
+import { nodeVersionError } from '../src/node-version.js'
+
+// Dezelfde Node-versie als de projecten die de CLI maakt (24.7 of nieuwer)
+const tooOld = nodeVersionError()
+if (tooOld) {
+    console.error(tooOld)
+    process.exit(1)
+}
 
 const HELP = `projectx v${version}
 

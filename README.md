@@ -5,7 +5,7 @@ naar het voorbeeld van DafkeDD_CLI.
 
 ## Installeren
 
-Nodig: [Node.js](https://nodejs.org) 22 of nieuwer en Git. Er staat niets op npm: je installeert rechtstreeks van
+Nodig: [Node.js](https://nodejs.org) 24.7 of nieuwer en Git. Er staat niets op npm: je installeert rechtstreeks van
 GitHub.
 
 ### Zonder installeren (aanbevolen)
