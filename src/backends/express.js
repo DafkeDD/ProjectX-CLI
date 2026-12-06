@@ -1,6 +1,8 @@
 import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { backendCheckStep } from '../backend-check.js'
+import { databases } from '../databases/index.js'
+import { EXPRESS_DATABASE_FILES } from '../databases/postgres-files.js'
 import { writeFiles } from '../files.js'
 import { prettierSteps } from '../prettier.js'
 import { timed } from '../progress.js'
@@ -130,13 +132,28 @@ describe('de app', () => {
 `
 }
 
+/** Met een database: /api/notes erbij in app.ts, en /api/health meldt ook de database. */
+export const expressDatabaseFiles = () => ({
+    ...EXPRESS_DATABASE_FILES,
+    'src/app.ts': EXPRESS_FILES['src/app.ts']
+        .replace(
+            "import { healthRouter } from './routes/health.js'",
+            `import { healthRouter } from './routes/health.js'\nimport { notesRouter } from './routes/notes.js'`
+        )
+        .replace("app.use('/api/health', healthRouter)", `app.use('/api/health', healthRouter)\n    app.use('/api/notes', notesRouter)`),
+    'test/app.test.ts': EXPRESS_FILES['test/app.test.ts'].replace(
+        "expect(response.body).toEqual({ status: 'ok' })",
+        "expect(response.body).toEqual({ status: 'ok', database: 'ok' })"
+    )
+})
+
 export const express = {
     id: 'express',
     label: 'Node.js (Express)',
     description: 'Express in TypeScript: klein en zonder vaste structuur (laatste versie)',
     dir: DIR,
 
-    steps({ projectDir, exec = run, fetch, start }) {
+    steps({ projectDir, database = null, exec = run, fetch, start, connect }) {
         const root = path.join(projectDir, DIR)
         const prettier = prettierSteps({ root, tailwind: false, exec, ignore: ['dist', 'coverage'] })
         return [
@@ -152,6 +169,17 @@ export const express = {
                     await exec('npm', ['install', '--save-dev', ...DEV_PACKAGES], { cwd: root })
                 }
             },
+            // Met een database: aanmaken (met een eigen gebruiker), de SQL-laag, /api/notes en de migraties
+            ...(database
+                ? databases[database.database].steps({
+                      root,
+                      database,
+                      files: expressDatabaseFiles(),
+                      devCommand: 'tsx watch src/server.ts',
+                      exec,
+                      ...(connect && { connect })
+                  })
+                : []),
             timed(prettier.install, 8),
             timed(prettier.format, 4),
             {

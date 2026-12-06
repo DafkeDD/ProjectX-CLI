@@ -1,6 +1,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { backendCheckStep } from '../backend-check.js'
+import { databases } from '../databases/index.js'
+import { NEST_DATABASE_FILES } from '../databases/postgres-files.js'
 import { writeFiles } from '../files.js'
 import { prettierSteps } from '../prettier.js'
 import { timed } from '../progress.js'
@@ -125,7 +127,7 @@ export const nestjs = {
     description: 'TypeScript-framework met modules, controllers en tests (laatste versie)',
     dir: DIR,
 
-    steps({ projectDir, answers, exec = run, fetch, start }) {
+    steps({ projectDir, answers, database = null, exec = run, fetch, start, connect }) {
         const root = path.join(projectDir, DIR)
         const prettier = prettierSteps({ root, tailwind: false, exec, ignore: ['dist', 'coverage'] })
         return [
@@ -147,6 +149,17 @@ export const nestjs = {
                     addDevScript(root)
                 }
             },
+            // Met een database: aanmaken (met een eigen gebruiker), de SQL-laag, /api/notes en de migraties
+            ...(database
+                ? databases[database.database].steps({
+                      root,
+                      database,
+                      files: NEST_DATABASE_FILES,
+                      devCommand: 'nest start --watch',
+                      exec,
+                      ...(connect && { connect })
+                  })
+                : []),
             timed(prettier.install, 8),
             timed(prettier.format, 5),
             {
