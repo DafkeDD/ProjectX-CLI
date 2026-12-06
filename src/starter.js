@@ -6,14 +6,20 @@
 
 /** De status van de backend op de startpagina (alleen getoond als er een backend is), per taal. */
 export const BACKEND_MESSAGES = {
-    en: { backendChecking: 'Checking the backend…', backendOk: 'Backend connected', backendDown: 'Backend not reachable' },
-    nl: { backendChecking: 'Backend controleren…', backendOk: 'Backend verbonden', backendDown: 'Backend niet bereikbaar' },
-    fr: { backendChecking: 'Vérification du backend…', backendOk: 'Backend connecté', backendDown: 'Backend injoignable' },
-    de: { backendChecking: 'Backend wird geprüft…', backendOk: 'Backend verbunden', backendDown: 'Backend nicht erreichbar' }
+    en: { backendChecking: 'Checking the backend…', backendOk: 'Backend connected', backendDown: 'Backend not reachable', databaseOk: 'Backend and database connected', databaseDown: 'Database not reachable' },
+    nl: { backendChecking: 'Backend controleren…', backendOk: 'Backend verbonden', backendDown: 'Backend niet bereikbaar', databaseOk: 'Backend en database verbonden', databaseDown: 'Database niet bereikbaar' },
+    fr: { backendChecking: 'Vérification du backend…', backendOk: 'Backend connecté', backendDown: 'Backend injoignable', databaseOk: 'Backend et base de données connectés', databaseDown: 'Base de données injoignable' },
+    de: { backendChecking: 'Backend wird geprüft…', backendOk: 'Backend verbunden', backendDown: 'Backend nicht erreichbar', databaseOk: 'Backend und Datenbank verbunden', databaseDown: 'Datenbank nicht erreichbar' }
 }
 
 /** De sleutel van de tekst per toestand van de backend. */
-export const BACKEND_KEYS = { checking: 'backendChecking', ok: 'backendOk', down: 'backendDown' }
+export const BACKEND_KEYS = {
+    checking: 'backendChecking',
+    ok: 'backendOk',
+    down: 'backendDown',
+    databaseOk: 'databaseOk',
+    databaseDown: 'databaseDown'
+}
 
 /** De extra teksten van de startpagina, per taal (de titel en intro staan per frontend). */
 export const STARTER_MESSAGES = {

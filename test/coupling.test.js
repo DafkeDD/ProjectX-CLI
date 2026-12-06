@@ -16,10 +16,12 @@ test('de backend draait op http://localhost:3001', () => {
 test('Next.js met backend: api.ts, de status op de startpagina en de teksten in elke taal', () => {
     const files = intlFiles({ backend: true })
     assert.match(files['src/lib/api.ts'], /process\.env\.NEXT_PUBLIC_API_URL \?\? 'http:\/\/localhost:3001'/)
-    assert.match(files['src/app/[locale]/backend-status.tsx'], /api<\{ status: string \}>\('\/api\/health'\)/)
+    assert.match(files['src/app/[locale]/backend-status.tsx'], /fetch\(`\$\{API_URL\}\/api\/health`\)/)
+    // met een database meldt /api/health ook de database
+    assert.match(files['src/app/[locale]/backend-status.tsx'], /body\.database === 'ok' \? 'databaseOk'/)
     assert.match(files['src/app/[locale]/page.tsx'], /<BackendStatus/)
     for (const locale of LOCALES)
-        for (const key of ['backendChecking', 'backendOk', 'backendDown']) assert.ok(MESSAGES[locale].home[key], `${locale}: ${key}`)
+        for (const key of ['backendChecking', 'backendOk', 'backendDown', 'databaseOk', 'databaseDown']) assert.ok(MESSAGES[locale].home[key], `${locale}: ${key}`)
     // zonder backend: niets van dat alles
     const without = intlFiles({})
     assert.ok(!('src/lib/api.ts' in without))
@@ -30,6 +32,7 @@ test('HTML met backend: de status, de API in main.js en npm start (de site via h
     const files = htmlFiles({ styling: 'css', backend: true })
     assert.match(files['index.html'], /data-testid="backend-status"/)
     assert.match(files['js/main.js'], /const API_URL = 'http:\/\/localhost:3001'/)
+    assert.match(files['js/main.js'], /body\.database === 'ok' \? 'databaseOk'/)
     assert.equal(JSON.parse(files['package.json']).scripts.start, 'node e2e/serve.mjs 3000')
     const without = htmlFiles({ styling: 'css' })
     assert.doesNotMatch(without['index.html'], /backend-status/)

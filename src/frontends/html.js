@@ -111,13 +111,17 @@ async function api(path, init) {
 const BACKEND_TEXTS = ${JSON.stringify(BACKEND_KEYS)}
 const backendStatus = document.querySelector('[data-testid="backend-status"]')
 const backendLabel = document.getElementById('backend-label')
-const showBackend = state => {
-    backendStatus.dataset.state = state
-    backendLabel.dataset.i18n = 'home.' + BACKEND_TEXTS[state]
+// De tekst volgt het antwoord van /api/health: met een database meldt die ook of de database bereikbaar is
+const healthText = body =>
+    body.database === 'down' ? 'databaseDown' : body.status !== 'ok' ? 'down' : body.database === 'ok' ? 'databaseOk' : 'ok'
+const showBackend = text => {
+    backendStatus.dataset.state = text === 'databaseOk' ? 'ok' : text === 'databaseDown' ? 'down' : text
+    backendLabel.dataset.i18n = 'home.' + BACKEND_TEXTS[text]
     backendLabel.textContent = window.i18n.t(backendLabel.dataset.i18n)
 }
-api('/api/health')
-    .then(body => showBackend(body.status === 'ok' ? 'ok' : 'down'))
+fetch(API_URL + '/api/health')
+    .then(response => response.json())
+    .then(body => showBackend(healthText(body)))
     .catch(() => showBackend('down'))
 `
 

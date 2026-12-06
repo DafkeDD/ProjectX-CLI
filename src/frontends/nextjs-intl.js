@@ -200,19 +200,26 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 const BACKEND_STATUS = `'use client'
 
 import { useEffect, useState } from 'react'
-import { api } from '@/lib/api'
+import { API_URL } from '@/lib/api'
 import styles from './page.module.css'
 
 type State = 'checking' | 'ok' | 'down'
+type Text = State | 'databaseOk' | 'databaseDown'
 
-export function BackendStatus({ labels }: { labels: Record<State, string> }) {
-    const [state, setState] = useState<State>('checking')
+/** De tekst volgt /api/health: met een database meldt die ook of de database bereikbaar is. */
+const healthText = (body: { status?: string; database?: string }): Text =>
+    body.database === 'down' ? 'databaseDown' : body.status !== 'ok' ? 'down' : body.database === 'ok' ? 'databaseOk' : 'ok'
+
+export function BackendStatus({ labels }: { labels: Record<Text, string> }) {
+    const [text, setText] = useState<Text>('checking')
+    const state: State = text === 'databaseOk' ? 'ok' : text === 'databaseDown' ? 'down' : text
 
     useEffect(() => {
         let active = true
-        api<{ status: string }>('/api/health')
-            .then(body => active && setState(body.status === 'ok' ? 'ok' : 'down'))
-            .catch(() => active && setState('down'))
+        fetch(\`\${API_URL}/api/health\`)
+            .then(response => response.json() as Promise<{ status?: string; database?: string }>)
+            .then(body => active && setText(healthText(body)))
+            .catch(() => active && setText('down'))
         return () => {
             active = false
         }
@@ -221,7 +228,7 @@ export function BackendStatus({ labels }: { labels: Record<State, string> }) {
     return (
         <p className={styles.backend} data-testid='backend-status' data-state={state} aria-live='polite'>
             <span className={styles.dot} aria-hidden='true' />
-            {labels[state]}
+            {labels[text]}
         </p>
     )
 }
@@ -262,7 +269,13 @@ ${
         ? `
                 {/* Spreekt de backend aan (GET /api/health) */}
                 <BackendStatus
-                    labels={{ checking: t('${BACKEND_KEYS.checking}'), ok: t('${BACKEND_KEYS.ok}'), down: t('${BACKEND_KEYS.down}') }}
+                    labels={{
+                        checking: t('${BACKEND_KEYS.checking}'),
+                        ok: t('${BACKEND_KEYS.ok}'),
+                        down: t('${BACKEND_KEYS.down}'),
+                        databaseOk: t('${BACKEND_KEYS.databaseOk}'),
+                        databaseDown: t('${BACKEND_KEYS.databaseDown}')
+                    }}
                 />
 `
         : ''
