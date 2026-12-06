@@ -101,9 +101,44 @@ http://localhost:3000; vanuit `file://` laat de browser de API niet toe). De Pla
 backend mee op een eigen poort (**3300**, dus nooit in de weg van je eigen `npm run dev` op 3001) en controleert dat de
 pagina hem bereikt. De CLI installeert daarom eerst de backend, dan de frontend.
 
+### Database
+
+Met een backend vraagt de wizard daarna **welke database**: voorlopig enkel **PostgreSQL** (of geen). De lijst is een
+register zoals de frontends en backends, dus MySQL of SQL Server kunnen later bij zonder dat de vraag verandert.
+Daarna: **waar draait de database?**
+
+- **Docker**: de CLI schrijft `backend/docker-compose.yml` (PostgreSQL 18, een volume zodat je data blijft, de eerste
+  vrije poort vanaf 5432) en start de container. Docker Desktop moet draaien.
+- **Lokaal**: PostgreSQL staat al op je pc of server. De CLI vraagt adres, poort, beheerder en wachtwoord en test de
+  verbinding (lukt ze niet, dan zegt hij waarom en vraagt hij opnieuw). Het wachtwoord van de beheerder wordt nergens
+  bewaard.
+
+Dan de naam van de database (de projectmap is het voorstel). De CLI maakt de database aan met een **eigen gebruiker
+per database** (de approle `<naam>_app`): eigenaar van alleen die database, geen beheerder, geen rechten om databases of
+gebruikers te maken, en andere gebruikers mogen niet verbinden. De app verbindt alleen met die gebruiker
+(`DATABASE_URL` in `backend/.env`, staat in `.gitignore`; `.env.example` zonder wachtwoorden).
+
+**Geen ORM**: alleen de driver `pg` en een eigen kleine laag in `backend/src/database/db.ts` (`query`, `one`,
+`execute`, `transaction`, `ping`), met gewone SQL en parameters (`$1`, `$2`). Migraties zijn SQL-bestanden in
+`backend/migrations/postgres` (`001_notes.sql` ...), uitgevoerd met `npm run db:migrate` en onthouden in de tabel
+`schema_migrations`. `npm run dev` doet alles vanzelf: (bij Docker de database starten,) migreren, dan de server.
+
+De voorbeeldtabel `notes` met API-routes (in NestJS en Express dezelfde), getest tegen de echte database:
+
+| Methode | Route            | Antwoord                                                        |
+| ------- | ---------------- | --------------------------------------------------------------- |
+| GET     | `/api/health`    | `{ "status": "ok", "database": "ok" }`, of 503 als de database niet bereikbaar is |
+| GET     | `/api/notes`     | alle notities, nieuwste eerst                                   |
+| GET     | `/api/notes/:id` | de notitie, of 404                                              |
+| POST    | `/api/notes`     | `{ "title", "body" }`: 201 met de notitie, 400 bij een lege titel |
+| PUT     | `/api/notes/:id` | de gewijzigde notitie, 400 of 404                               |
+| DELETE  | `/api/notes/:id` | 204, of 404                                                     |
+
+De startpagina toont dan "Backend en database verbonden" (of "Database niet bereikbaar").
+
 ### Pushen naar GitHub
 
-Na de backend vraagt de CLI of je het project naar een repo wilt pushen. Voorlopig kan dat alleen naar **GitHub**, met
+Na de backend (en de database) vraagt de CLI of je het project naar een repo wilt pushen. Voorlopig kan dat alleen naar **GitHub**, met
 de GitHub CLI (`gh`, ingelogd met `gh auth login`). Je vult zelf de naam van de repo in (de map is het voorstel); een
 naam die al bestaat op je account wordt geweigerd. Pas na de installatie vraagt de CLI "Wil je nu pushen?". Bij ja:
 `git init` (branch `main`), een `.gitignore` in de projectmap (zonder `node_modules`, builds en testrapporten), de
@@ -119,6 +154,8 @@ src/runner.js         # voert commando's (npx, npm) stil uit
 src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend (+ talen)
 src/backends/         # de keuzes van de backendvraag: index.js is de lijst, één bestand per backend
 src/backend-check.js  # controle dat de backend start en /api/health beantwoordt
+src/databases/        # de keuzes van de databasevraag: index.js is de lijst, postgres.js (vragen, approle) en postgres-files.js
+src/node-version.js   # Node 24.7 of nieuwer
 src/prettier.js       # Prettier-instellingen en -stappen
 src/playwright.js     # de Playwright-config, de test per taal en de zelftest
 src/palettes.js       # de stijlen (kleurthema's van ProjectX UI) en licht/donker
