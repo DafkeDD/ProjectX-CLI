@@ -101,9 +101,19 @@ http://localhost:3000; vanuit `file://` laat de browser de API niet toe). De Pla
 backend mee op een eigen poort (**3300**, dus nooit in de weg van je eigen `npm run dev` op 3001) en controleert dat de
 pagina hem bereikt. De CLI installeert daarom eerst de backend, dan de frontend.
 
+### Pushen naar GitHub
+
+Na de backend vraagt de CLI of je het project naar een repo wilt pushen. Voorlopig kan dat alleen naar **GitHub**, met
+de GitHub CLI (`gh`, ingelogd met `gh auth login`). Je vult zelf de naam van de repo in (de map is het voorstel); een
+naam die al bestaat op je account wordt geweigerd. Pas na de installatie vraagt de CLI "Wil je nu pushen?". Bij ja:
+`git init` (branch `main`), een `.gitignore` in de projectmap (zonder `node_modules`, builds en testrapporten), de
+eerste commit en `gh repo create <naam> --private --push`. De repo is privé en bevat frontend en backend samen. Staat
+`gh` niet op je pc, of ben je niet ingelogd, dan zegt de CLI wat je moet doen en installeert hij zonder push.
+
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
 src/index.js          # de wizard (vragen en verloop)
+src/github.js         # pushen naar GitHub: de vragen, git init, de eerste commit en gh repo create
 src/prompts.js        # de vragen (laag rond @inquirer/prompts)
 src/runner.js         # voert commando's (npx, npm) stil uit
 src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend (+ talen)
