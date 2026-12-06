@@ -7,8 +7,8 @@ import { askPalette, FALLBACK_CSS_PATTERN, fallbackCss, PALETTES } from './palet
 
 /**
  * `projectx stijl [naam]`: zet de standaardstijl van een bestaand project om (bv. neutraal → dafkedd), zonder opnieuw
- * te installeren. Zoekt de frontend in ./frontend of in de map zelf. Alleen de standaard verandert: een keuze die een
- * browser al bewaard heeft (de keuzelijst op de pagina) blijft daar staan.
+ * te installeren. Zoekt de frontend in ./frontend of in de map zelf. Een keuze die de browser nog bewaard had (de
+ * keuzelijst op de pagina) vervalt: de nieuwe standaard gaat voor (zie THEME_SCRIPT in palettes.js).
  */
 
 /** Per bestand: waar de standaardstijl staat. Bestanden die niet bestaan, worden overgeslagen. */
@@ -93,10 +93,6 @@ export async function styleCommand({
     if (changed.includes('src/input.css'))
         log(pc.dim('\nTailwind: draai `npm run build` (of laat `npm run dev` lopen) om css/style.css bij te werken.'))
     log(pc.dim('De screenshots van de Playwright-test kloppen niet meer: vernieuw ze met `npm run test:e2e:update`.'))
-    log(
-        pc.dim(
-            'Een stijl die je al in de browser koos (de keuzelijst op de pagina), blijft daar staan tot je een andere kiest.'
-        )
-    )
+    log(pc.dim('De browser toont meteen de nieuwe stijl, ook als je er eerder een andere koos op de pagina.'))
     return { root, changed }
 }
