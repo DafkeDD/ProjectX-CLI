@@ -23,10 +23,11 @@ const STYLE = 'Welke stijl?'
 const BACKEND = 'Welke backend wil je installeren?'
 const PUSH = 'Wil je het project naar een repo pushen?'
 const DATABASE = 'Welke database wil je gebruiken?'
+const OIDC = 'Wil je aanmelden via een OIDC-server (Pasport)?'
 
 /** Zonder backend of push in `answers`: geen backend, niet pushen. `steps` krijgt alle stappen die uitgevoerd zouden worden. */
 const run = (answers, lines = [], steps = []) => {
-    const prompts = fakePrompts({ [BACKEND]: 'none', [DATABASE]: 'none', [PUSH]: 'none', ...answers })
+    const prompts = fakePrompts({ [BACKEND]: 'none', [DATABASE]: 'none', [OIDC]: 'none', [PUSH]: 'none', ...answers })
     return main({
         projectDir: 'X:/test',
         execute: async all => steps.push(...all),
@@ -46,7 +47,7 @@ test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
 
 test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee, dan de stijl', async () => {
     const { prompts, asked } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [UI]: 'yes', [STYLE]: 'oceaan' })
-    assert.deepEqual(asked, [FRONTEND, STYLING, UI, STYLE, BACKEND, PUSH])
+    assert.deepEqual(asked, [FRONTEND, STYLING, UI, STYLE, BACKEND, OIDC, PUSH])
     assert.deepEqual(
         prompts.asked[1].choices.map(choice => choice.value),
         ['tailwind', 'css']
@@ -66,7 +67,7 @@ test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee, dan 
 test('HTML: geen ProjectX UI-vraag (de projectx-ui CLI kopieert React-componenten)', async () => {
     const lines = []
     const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos' }, lines)
-    assert.deepEqual(result.asked, [FRONTEND, STYLING, STYLE, BACKEND, PUSH])
+    assert.deepEqual(result.asked, [FRONTEND, STYLING, STYLE, BACKEND, OIDC, PUSH])
     assert.equal(result.frontend, frontends.html)
     assert.equal(result.answers.styling, 'css')
     assert.equal(result.answers.palette, 'bos')

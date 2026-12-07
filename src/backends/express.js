@@ -4,6 +4,7 @@ import { backendCheckStep } from '../backend-check.js'
 import { databases } from '../databases/index.js'
 import { EXPRESS_DATABASE_FILES } from '../databases/postgres-files.js'
 import { writeFiles } from '../files.js'
+import { oidcBackendStep } from '../oidc.js'
 import { prettierSteps } from '../prettier.js'
 import { timed } from '../progress.js'
 import { run } from '../runner.js'
@@ -153,7 +154,7 @@ export const express = {
     description: 'Express in TypeScript: klein en zonder vaste structuur (laatste versie)',
     dir: DIR,
 
-    steps({ projectDir, database = null, exec = run, fetch, start, connect }) {
+    steps({ projectDir, oidc = null, database = null, exec = run, fetch, start, connect }) {
         const root = path.join(projectDir, DIR)
         const prettier = prettierSteps({ root, tailwind: false, exec, ignore: ['dist', 'coverage'] })
         return [
@@ -180,6 +181,8 @@ export const express = {
                       ...(connect && { connect })
                   })
                 : []),
+            // Met aanmelden (OIDC): /api/auth en de instellingen in .env
+            ...(oidc ? [oidcBackendStep({ root, framework: 'express', oidc, backendPort: PORT })] : []),
             timed(prettier.install, 8),
             timed(prettier.format, 4),
             {

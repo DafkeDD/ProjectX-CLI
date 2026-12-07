@@ -5,6 +5,8 @@ import { frontends } from './frontends/index.js'
 import { backends, NO_BACKEND } from './backends/index.js'
 import { askDatabase, databases } from './databases/index.js'
 import { askPush, pushSteps, repoUrl } from './github.js'
+import { PORT as BACKEND_PORT } from './backends/nestjs.js'
+import { askOidc, oidcSummary, pasportNext, pasportSteps } from './oidc.js'
 import { runSteps } from './progress.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -32,7 +34,8 @@ export async function main({
     databaseRegistry = databases,
     execute = steps => runSteps(steps, { log }),
     log = console.log,
-    github = { askPush, pushSteps }
+    github = { askPush, pushSteps },
+    oidcApi = { askOidc, pasportSteps }
 } = {}) {
     log(pc.bold('\nProjectX CLI') + pc.dim(` v${version}`))
     log(pc.dim(`Projectmap: ${projectDir}\n`))
@@ -57,13 +60,17 @@ export async function main({
     const database = backend ? await askDatabase({ projectDir, prompts, log, registry: databaseRegistry }) : null
     if (database) answers.database = database.database
 
+    // Aanmelden (OIDC): een nieuwe Pasport, aansluiten op een bestaande OIDC-server, of niets
+    const oidc = await oidcApi.askOidc({ projectDir, prompts, log, backend: !!backend })
+
     // Pushen: nu enkel GitHub, met een naam die je zelf invult (er gebeurt nog niets op GitHub)
     const push = await github.askPush({ projectDir, prompts, log })
 
     // Alles in één keer, met één voortgangsbalk: eerst de backend (de tests van de frontend starten hem mee), dan de frontend
     log('')
     await execute([
-        ...(backend?.steps?.({ projectDir, answers: backendAnswers, database }) ?? []),
+        ...(oidc?.mode === 'pasport' ? oidcApi.pasportSteps({ projectDir, oidc, backendPort: BACKEND_PORT }) : []),
+        ...(backend?.steps?.({ projectDir, answers: backendAnswers, database, oidc }) ?? []),
         ...(frontend.steps?.({ projectDir, answers }) ?? [])
     ])
 
@@ -77,8 +84,13 @@ export async function main({
         for (const line of part.summary?.(partAnswers) ?? []) log(`${pc.green('✔')} ${line}`)
         if (part === backend && database)
             for (const line of databaseRegistry[database.database].summary(database)) log(`${pc.green('✔')} ${line}`)
+        if (part === backend && oidc) for (const line of oidcSummary(oidc, BACKEND_PORT)) log(`${pc.green('✔')} ${line}`)
         const lines = typeof part.next === 'function' ? part.next(partAnswers) : (part.next ?? [])
         if (lines.length) next.push({ label: part.label, lines })
+    }
+    if (oidc?.mode === 'pasport') {
+        if (!backend) for (const line of oidcSummary(oidc, BACKEND_PORT).slice(0, 1)) log(`${pc.green('✔')} ${line}`)
+        next.push({ label: 'Pasport', lines: pasportNext })
     }
     // Twee delen: elk in een eigen terminal
     for (const { label, lines } of next) {
@@ -103,5 +115,5 @@ export async function main({
             log(`\n${pc.green('✔')} Gepusht naar ${pc.bold(repoUrl(push))}\n`)
         }
     }
-    return { frontend, answers, backend, backendAnswers, database, push, pushed }
+    return { frontend, answers, backend, backendAnswers, database, oidc, push, pushed }
 }

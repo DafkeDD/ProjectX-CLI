@@ -125,6 +125,7 @@ test('de wizard: de pushvragen na de backend, en pas na de installatie "nu pushe
                     if (message.startsWith('Plain CSS')) return 'css'
                     if (message.startsWith('Welke stijl')) return 'bos'
                     if (message.startsWith('Welke backend')) return 'none'
+                    if (message.startsWith('Wil je aanmelden')) return 'none'
                     if (message === PUSH) return 'github'
                     if (message.startsWith('Wil je nu pushen')) return answer
                     assert.fail(`onverwachte vraag: ${message}`)
@@ -137,7 +138,7 @@ test('de wizard: de pushvragen na de backend, en pas na de installatie "nu pushe
             execute: async steps => executed.push(steps.map(step => step.title)),
             log: () => {}
         })
-        assert.equal(asked.indexOf(PUSH), asked.indexOf('Welke backend wil je installeren?') + 1)
+        assert.equal(asked.indexOf(PUSH), asked.indexOf('Welke backend wil je installeren?') + 2)
         assert.equal(asked.at(-1), 'Wil je nu pushen naar GitHub (DafkeDD/nieuw, privé)?')
         // eerst de installatie, en de push alleen bij ja (als laatste)
         assert.equal(executed.length, expectPush ? 2 : 1)
