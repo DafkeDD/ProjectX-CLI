@@ -61,7 +61,7 @@ export async function main({
     if (database) answers.database = database.database
 
     // Aanmelden (OIDC): een nieuwe Pasport, aansluiten op een bestaande OIDC-server, of niets
-    const oidc = await oidcApi.askOidc({ projectDir, prompts, log, backend: !!backend })
+    const oidc = await oidcApi.askOidc({ projectDir, prompts, log, backend: !!backend, backendPort: BACKEND_PORT })
 
     // Pushen: nu enkel GitHub, met een naam die je zelf invult (er gebeurt nog niets op GitHub)
     const push = await github.askPush({ projectDir, prompts, log })

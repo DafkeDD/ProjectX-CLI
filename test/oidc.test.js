@@ -7,14 +7,24 @@ import { EXPRESS_FILES } from '../src/backends/express.js'
 import { NEST_FILES } from '../src/backends/nestjs.js'
 import { writeFiles } from '../src/files.js'
 import { main } from '../src/index.js'
-import { askOidc, OIDC_MESSAGE, oidcBackendStep, oidcEnv, PASPORT_BRANCH, pasportSteps, suggestClientId } from '../src/oidc.js'
+import {
+    askOidc,
+    LINK_CODE_MESSAGE,
+    OIDC_MESSAGE,
+    oidcBackendStep,
+    oidcEnv,
+    PASPORT_BRANCH,
+    pasportSteps,
+    suggestClientId
+} from '../src/oidc.js'
 
 /** Nagebootste vragen: een antwoord per vraag, en wat er gevraagd werd. */
 function fakePrompts(answers) {
     const asked = []
     const answer = async config => {
         asked.push(config)
-        const value = answers[config.message]
+        // Een lijst: een antwoord per keer dat de vraag komt
+        const value = Array.isArray(answers[config.message]) ? answers[config.message].shift() : answers[config.message]
         if (value === undefined) assert.fail(`onverwachte vraag: ${config.message}`)
         if (config.validate) assert.equal(await config.validate(value), true)
         return value
@@ -87,6 +97,59 @@ test('aansluiten: adres, client_id en geheim; de discovery wordt gecontroleerd (
         assert.deepEqual(fetched, ['https://pasport.dafkedd.be/.well-known/openid-configuration'])
         assert.match(lines.join('\n'), message)
     }
+})
+
+test('aansluiten met een koppelcode: een foute code opnieuw vragen, dan client_id en geheim van Pasport', async () => {
+    const lines = []
+    const posted = []
+    const prompts = fakePrompts({
+        [OIDC_MESSAGE]: 'connect',
+        'Adres van de OIDC-server (issuer)?': 'http://localhost:4000',
+        [LINK_CODE_MESSAGE]: ['PSP-FOUT', ' psp-abcd-efgh-jkmn-pqrs ']
+    })
+    const oidc = await askOidc({
+        projectDir: 'X:/notities',
+        prompts,
+        backendPort: 3001,
+        log: line => lines.push(line),
+        fetch: async (url, init) => {
+            if (!init) return { ok: true, json: async () => ({ registration_endpoint: 'http://localhost:4000/oidc/register' }) }
+            const body = JSON.parse(init.body)
+            posted.push({ url, ...body })
+            if (body.code !== 'psp-abcd-efgh-jkmn-pqrs')
+                return { ok: false, status: 401, json: async () => ({ error: 'invalid_link_code' }) }
+            return { ok: true, status: 201, json: async () => ({ client_id: 'notities-a1b2c3', client_secret: 'geheim' }) }
+        }
+    })
+    assert.deepEqual(oidc, { mode: 'connect', issuer: 'http://localhost:4000', clientId: 'notities-a1b2c3', clientSecret: 'geheim' })
+    assert.equal(posted.length, 2)
+    assert.deepEqual(posted[1], {
+        url: 'http://localhost:4000/oidc/register',
+        code: 'psp-abcd-efgh-jkmn-pqrs',
+        client_name: 'notities',
+        redirect_uris: ['http://localhost:3001/api/auth/callback'],
+        post_logout_redirect_uris: ['http://localhost:3000/']
+    })
+    assert.match(lines.join(' '), /koppelcode werkt niet/)
+    assert.match(lines.join(' '), /Gekoppeld aan de OIDC-server als notities-a1b2c3/)
+    // Geen client_id of geheim gevraagd
+    assert.ok(!prompts.asked.some(question => /^(client_id van|client_secret \(leeg)/.test(question.message)))
+})
+
+test('aansluiten met een koppelcode: leeg laten, dan client_id en geheim zelf', async () => {
+    const oidc = await askOidc({
+        projectDir: 'X:/notities',
+        prompts: fakePrompts({
+            [OIDC_MESSAGE]: 'connect',
+            'Adres van de OIDC-server (issuer)?': 'http://localhost:4000',
+            [LINK_CODE_MESSAGE]: '',
+            'client_id van deze app?': 'notities',
+            'client_secret (leeg = later zelf in backend/.env)?': 'geheim'
+        }),
+        log: () => {},
+        fetch: async () => ({ ok: true, json: async () => ({ registration_endpoint: 'http://localhost:4000/oidc/register' }) })
+    })
+    assert.deepEqual(oidc, { mode: 'connect', issuer: 'http://localhost:4000', clientId: 'notities', clientSecret: 'geheim' })
 })
 
 test('.env: de instellingen van de OIDC-server', () => {

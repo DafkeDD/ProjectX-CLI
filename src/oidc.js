@@ -37,7 +37,7 @@ const isUrl = value => {
  * De vraag. Geeft null (niets), { mode: 'pasport', clientId, clientSecret } of
  * { mode: 'connect', issuer, clientId, clientSecret }. Aansluiten kan alleen met een backend (die doet het aanmelden).
  */
-export async function askOidc({ projectDir, prompts, log = console.log, backend = true, fetch = globalThis.fetch }) {
+export async function askOidc({ projectDir, prompts, log = console.log, backend = true, fetch = globalThis.fetch, backendPort = 3001 }) {
     const mode = await prompts.select({
         message: OIDC_MESSAGE,
         choices: [
@@ -77,12 +77,19 @@ export async function askOidc({ projectDir, prompts, log = console.log, backend 
     )
         .trim()
         .replace(/\/+$/, '')
+    let registration
     try {
         const response = await fetch(`${issuer}/.well-known/openid-configuration`)
         if (!response.ok) throw new Error(String(response.status))
         log(`OIDC-server gevonden: ${issuer}`)
+        registration = (await response.json?.().catch(() => undefined))?.registration_endpoint
     } catch {
         log(`Let op: ${issuer}/.well-known/openid-configuration antwoordt nu niet. De app probeert het pas bij het aanmelden.`)
+    }
+    // Pasport kent koppelcodes: een superadmin maakt er een (Apps beheren), de CLI ruilt hem in voor client_id en geheim
+    if (registration) {
+        const linked = await redeemLinkCode({ registration, projectDir, prompts, log, fetch, backendPort })
+        if (linked) return { mode, issuer, ...linked }
     }
     const id = (
         await prompts.input({
@@ -97,6 +104,46 @@ export async function askOidc({ projectDir, prompts, log = console.log, backend 
         mask: '*'
     })
     return { mode, issuer, clientId: id, clientSecret: secret.trim() }
+}
+
+export const LINK_CODE_MESSAGE = 'Koppelcode van Pasport (leeg = client_id en geheim zelf invullen)?'
+
+/**
+ * Een koppelcode inruilen (POST /oidc/register). Een foute code: opnieuw vragen; leeg of de server onbereikbaar:
+ * undefined, dan vraagt de CLI client_id en geheim zoals vroeger.
+ */
+async function redeemLinkCode({ registration, projectDir, prompts, log, fetch, backendPort }) {
+    for (;;) {
+        const code = (await prompts.input({ message: LINK_CODE_MESSAGE, default: '' })).trim()
+        if (!code) return undefined
+        let response
+        try {
+            response = await fetch(registration, {
+                method: 'POST',
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({
+                    code,
+                    client_name: suggestName(projectDir),
+                    redirect_uris: [`http://localhost:${backendPort}/api/auth/callback`],
+                    post_logout_redirect_uris: ['http://localhost:3000/']
+                })
+            })
+        } catch {
+            log(`Let op: ${registration} antwoordt niet. Vul client_id en geheim zelf in.`)
+            return undefined
+        }
+        const body = await response.json().catch(() => ({}))
+        if (response.ok && body.client_id) {
+            log(`Gekoppeld aan de OIDC-server als ${body.client_id}`)
+            return { clientId: body.client_id, clientSecret: body.client_secret ?? '' }
+        }
+        if (response.status === 401)
+            log('Die koppelcode werkt niet: al gebruikt, verlopen of onbekend. Vraag een nieuwe in Pasport (Apps beheren).')
+        else {
+            log(`De OIDC-server weigerde de koppeling (${response.status}${body.error ? `: ${body.error}` : ''}).`)
+            return undefined
+        }
+    }
 }
 
 /** De regels voor backend/.env. */
