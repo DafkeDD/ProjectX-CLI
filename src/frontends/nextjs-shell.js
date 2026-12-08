@@ -183,12 +183,30 @@ const FRAME_CSS = `/* De schil van de app: alleen tokens (var(--...)), zodat lic
     color: var(--text);
 }
 
-/* Het zoekveld: breed op een groot scherm, een vergrootglas op een gsm */
+/* Het zoekveld: in het midden tussen de titel en het belletje, breed op een groot scherm, een vergrootglas op een gsm */
+.searchSlot {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    justify-content: center;
+    padding: 0 16px;
+}
+
+.searchWide {
+    width: 100%;
+    max-width: 440px;
+}
+
 .searchNarrow {
     display: none;
 }
 
 @media (max-width: 640px) {
+    .searchSlot {
+        justify-content: flex-end;
+        padding: 0;
+    }
+
     /* !important: de knop van ProjectX UI zet zelf display */
     .searchWide {
         display: none !important;
@@ -392,7 +410,7 @@ const FRAME_TSX = `'use client'
 
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
-import { AppMain, AppShell, Content, Topbar, TopbarSpacer, useShell } from '@/components/ui/app-shell'
+import { AppMain, AppShell, Content, Topbar, useShell } from '@/components/ui/app-shell'
 import { Icon } from '@/components/ui/icon'
 import { Sidebar, SidebarBrand, SidebarItem, SidebarNav } from '@/components/ui/sidebar'
 import { Link, usePathname } from '@/i18n/navigation'
@@ -446,8 +464,10 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                     <span className={styles.title} data-testid='topbar-title'>
                         {t('nav.' + current.label)}
                     </span>
-                    <TopbarSpacer />
-                    <SearchField />
+                    {/* Het zoekveld in het midden, tussen de titel en het belletje */}
+                    <div className={styles.searchSlot}>
+                        <SearchField />
+                    </div>
                     <NotificationBell />
                     <AccountMenu />
                 </Topbar>
