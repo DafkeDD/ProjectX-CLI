@@ -45,21 +45,19 @@ test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
     )
 })
 
-test('Next.js: frontend, dan plain CSS of Tailwind, dan ProjectX UI ja/nee, dan de stijl', async () => {
-    const { prompts, asked } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [UI]: 'yes', [STYLE]: 'oceaan' })
-    assert.deepEqual(asked, [FRONTEND, STYLING, UI, STYLE, BACKEND, OIDC, PUSH])
+test('Next.js: frontend, dan plain CSS of Tailwind, dan de stijl (ProjectX UI is verplicht, geen vraag)', async () => {
+    const { prompts, asked, answers } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [STYLE]: 'oceaan' })
+    assert.deepEqual(asked, [FRONTEND, STYLING, STYLE, BACKEND, OIDC, PUSH])
+    assert.ok(!asked.includes(UI))
+    assert.equal(answers.ui, true)
     assert.deepEqual(
         prompts.asked[1].choices.map(choice => choice.value),
         ['tailwind', 'css']
     )
     assert.match(prompts.asked[1].choices[0].name, /laatste versie/)
-    assert.deepEqual(
-        prompts.asked[2].choices.map(choice => choice.value),
-        ['yes', 'no']
-    )
     // de kleurthema's van ProjectX UI, DafkeDD eerst (standaard)
     assert.deepEqual(
-        prompts.asked[3].choices.map(choice => choice.value),
+        prompts.asked[2].choices.map(choice => choice.value),
         ['dafkedd', 'neutraal', 'oceaan', 'roos', 'bos', 'terra']
     )
 })
@@ -76,20 +74,21 @@ test('HTML: geen ProjectX UI-vraag (de projectx-ui CLI kopieert React-componente
 })
 
 test('de keuzes worden teruggegeven en gemeld', async () => {
-    for (const [styling, label, ui] of [
-        ['tailwind', 'Tailwind CSS', 'yes'],
-        ['css', 'Plain CSS', 'no']
+    for (const [styling, label] of [
+        ['tailwind', 'Tailwind CSS'],
+        ['css', 'Plain CSS']
     ]) {
         const lines = []
-        const result = await run({ [FRONTEND]: 'nextjs', [STYLING]: styling, [UI]: ui, [STYLE]: 'roos' }, lines)
+        const result = await run({ [FRONTEND]: 'nextjs', [STYLING]: styling, [STYLE]: 'roos' }, lines)
         assert.equal(result.frontend, frontends.nextjs)
         assert.equal(result.answers.styling, styling)
-        assert.equal(result.answers.ui, ui === 'yes')
+        assert.equal(result.answers.ui, true)
         assert.ok(lines.some(line => line.includes('Next.js')))
         assert.ok(lines.some(line => line.includes(label)))
         assert.ok(lines.some(line => line.includes('EN, NL, FR, DE')))
         assert.ok(lines.some(line => line.includes('Stijl: Roos')))
-        assert.ok(lines.some(line => line.includes(ui === 'yes' ? 'src/components/ui' : 'niet geïnstalleerd')))
+        assert.ok(lines.some(line => line.includes('src/components/ui')))
+        assert.ok(lines.some(line => line.includes('Design: verplicht')))
     }
 })
 

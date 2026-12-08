@@ -1,0 +1,986 @@
+import { BACKEND_KEYS, GITHUB_URL } from '../starter.js'
+
+/**
+ * De schil van elke Next.js-app (met ProjectX UI, verplicht): dezelfde als Pasport. Links een zijbalk (in te klappen tot
+ * iconen met de hamburgerknop, op een gsm een menu), boven een balk met de titel, het belletje met de meldingen en
+ * rechts het account (met een backend die aanmelden kent: naam, e-mail en afmelden) en Instellingen (thema, stijl en
+ * taal in één venster). De layout zet elke pagina in de schil; check:design kijkt dat na.
+ *
+ * Alles in de componenten van ProjectX UI en de tokens, zonder Tailwind-klassen (de app kan ook zonder Tailwind).
+ */
+
+/** De teksten van de schil (namespace "app"), in elke taal dezelfde sleutels. */
+export const SHELL_MESSAGES = {
+    en: {
+        name: 'ProjectX',
+        nav: { overview: 'Overview' },
+        toggleSidebar: 'Collapse or expand the sidebar',
+        notifications: {
+            title: 'Notifications',
+            unread: '{count} unread notifications',
+            markAllRead: 'Mark all as read',
+            empty: 'No notifications yet'
+        },
+        settings: {
+            open: 'Settings',
+            title: 'Settings',
+            intro: 'How the app looks and in which language, in this browser.',
+            appearance: 'Appearance',
+            appearanceIntro: 'Light, dark or the same as your system.',
+            themes: { light: 'Light', dark: 'Dark', system: 'System' },
+            style: 'Style',
+            styleIntro: 'The colours and the font.',
+            language: 'Language',
+            languageIntro: 'The language of the app.',
+            cancel: 'Cancel',
+            save: 'Save'
+        },
+        account: { menu: 'User menu', signIn: 'Sign in', signOut: 'Sign out' }
+    },
+    nl: {
+        name: 'ProjectX',
+        nav: { overview: 'Overzicht' },
+        toggleSidebar: 'Zijbalk in- of uitklappen',
+        notifications: {
+            title: 'Meldingen',
+            unread: '{count} ongelezen meldingen',
+            markAllRead: 'Alles gelezen',
+            empty: 'Nog geen meldingen'
+        },
+        settings: {
+            open: 'Instellingen',
+            title: 'Instellingen',
+            intro: 'Hoe de app eruitziet en in welke taal, in deze browser.',
+            appearance: 'Weergave',
+            appearanceIntro: 'Licht, donker of zoals je systeem.',
+            themes: { light: 'Licht', dark: 'Donker', system: 'Systeem' },
+            style: 'Stijl',
+            styleIntro: 'De kleuren en het lettertype.',
+            language: 'Taal',
+            languageIntro: 'De taal van de app.',
+            cancel: 'Annuleren',
+            save: 'Opslaan'
+        },
+        account: { menu: 'Gebruikersmenu', signIn: 'Aanmelden', signOut: 'Afmelden' }
+    },
+    fr: {
+        name: 'ProjectX',
+        nav: { overview: 'Aperçu' },
+        toggleSidebar: 'Replier ou déplier la barre latérale',
+        notifications: {
+            title: 'Notifications',
+            unread: '{count} notifications non lues',
+            markAllRead: 'Tout marquer comme lu',
+            empty: 'Pas encore de notifications'
+        },
+        settings: {
+            open: 'Paramètres',
+            title: 'Paramètres',
+            intro: "L'apparence de l'app et sa langue, dans ce navigateur.",
+            appearance: 'Apparence',
+            appearanceIntro: 'Clair, sombre ou comme votre système.',
+            themes: { light: 'Clair', dark: 'Sombre', system: 'Système' },
+            style: 'Style',
+            styleIntro: 'Les couleurs et la police.',
+            language: 'Langue',
+            languageIntro: "La langue de l'app.",
+            cancel: 'Annuler',
+            save: 'Enregistrer'
+        },
+        account: { menu: 'Menu utilisateur', signIn: 'Se connecter', signOut: 'Se déconnecter' }
+    },
+    de: {
+        name: 'ProjectX',
+        nav: { overview: 'Übersicht' },
+        toggleSidebar: 'Seitenleiste ein- oder ausklappen',
+        notifications: {
+            title: 'Benachrichtigungen',
+            unread: '{count} ungelesene Benachrichtigungen',
+            markAllRead: 'Alle als gelesen markieren',
+            empty: 'Noch keine Benachrichtigungen'
+        },
+        settings: {
+            open: 'Einstellungen',
+            title: 'Einstellungen',
+            intro: 'Wie die App aussieht und in welcher Sprache, in diesem Browser.',
+            appearance: 'Darstellung',
+            appearanceIntro: 'Hell, dunkel oder wie Ihr System.',
+            themes: { light: 'Hell', dark: 'Dunkel', system: 'System' },
+            style: 'Stil',
+            styleIntro: 'Die Farben und die Schriftart.',
+            language: 'Sprache',
+            languageIntro: 'Die Sprache der App.',
+            cancel: 'Abbrechen',
+            save: 'Speichern'
+        },
+        account: { menu: 'Benutzermenü', signIn: 'Anmelden', signOut: 'Abmelden' }
+    }
+}
+
+const NAV_TS = `import type { IconName } from '@/components/ui/icon'
+
+/**
+ * De pagina's in de zijbalk. Een nieuwe pagina: een regel hier, met de tekst app.nav.<label> in messages/*.json (in
+ * elke taal). De layout zet elke pagina in de schil (AppFrame).
+ */
+export const APP_NAV: { href: string; icon: IconName; label: string }[] = [
+    { href: '/', icon: 'dashboard', label: 'overview' }
+]
+`
+
+const NOTIFICATIONS_TS = `'use client'
+
+import { useCallback, useState } from 'react'
+
+/** Eén melding in het belletje. De tekst staat al in de juiste taal (maak hem met useTranslations). */
+export interface AppNotification {
+    id: string
+    title: string
+    body?: string
+    /** ISO-datum */
+    createdAt: string
+    read: boolean
+    /** Waar een klik naartoe gaat (een pad in de app) */
+    href?: string
+}
+
+/**
+ * De meldingen van het belletje. Nog leeg: koppel hier je eigen bron (bv. GET /api/notifications van je backend) en
+ * zet ze in de state. Het belletje toont het aantal ongelezen en de lijst; markRead en markAllRead zetten ze op gelezen.
+ */
+export function useNotifications() {
+    const [items, setItems] = useState<AppNotification[]>([])
+    const markRead = useCallback(
+        (id: string) => setItems(current => current.map(item => (item.id === id ? { ...item, read: true } : item))),
+        []
+    )
+    const markAllRead = useCallback(() => setItems(current => current.map(item => ({ ...item, read: true }))), [])
+    return { items, markRead, markAllRead }
+}
+`
+
+const FRAME_CSS = `/* De schil van de app: alleen tokens (var(--...)), zodat licht, donker en elke stijl vanzelf werken. */
+.iconButton {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border: 0;
+    border-radius: var(--r-sm, 8px);
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+}
+
+.iconButton:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* De hamburgerknop: alleen op een breed scherm (op een gsm opent de Topbar zelf het menu) */
+.toggle {
+    margin-left: -6px;
+}
+
+@media (max-width: 860px) {
+    .toggle {
+        display: none;
+    }
+}
+
+.title {
+    font-weight: 600;
+    color: var(--text);
+}
+
+.count {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 4px;
+    display: grid;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--red);
+    color: var(--accent-fg);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
+}
+
+.panel {
+    width: 344px;
+    max-width: calc(100vw - 24px);
+    overflow: hidden;
+}
+
+.panelHead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.list {
+    max-height: 380px;
+    overflow-y: auto;
+}
+
+.item {
+    display: flex;
+    gap: 12px;
+    width: 100%;
+    padding: 12px 16px;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.item:last-child {
+    border-bottom: 0;
+}
+
+.item:hover {
+    background: var(--surface-hover, var(--surface-2));
+}
+
+.item[data-unread] {
+    background: var(--accent-tint);
+}
+
+.itemBody {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+.itemTitle {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.itemText {
+    font-size: 12.5px;
+    color: var(--text-2);
+}
+
+.itemTime {
+    font-size: 11.5px;
+    color: var(--text-3);
+}
+
+.who {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px 10px;
+}
+
+.whoText {
+    min-width: 0;
+}
+
+.whoName {
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.whoEmail {
+    font-size: 13px;
+    color: var(--text-2);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sections {
+    display: flex;
+    flex-direction: column;
+}
+
+.section {
+    padding: 20px 0;
+    border-top: 1px solid var(--border);
+}
+
+.section:first-child {
+    padding-top: 0;
+    border-top: 0;
+}
+
+.section:last-child {
+    padding-bottom: 0;
+}
+
+.sectionTitle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.sectionIntro {
+    margin: 4px 0 16px;
+    font-size: 14px;
+    color: var(--text-3);
+}
+
+.choices {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+}
+
+.choicesTwo {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (max-width: 560px) {
+    .choices {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .choicesTwo {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+.choiceLabel {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+`
+
+const FRAME_TSX = `'use client'
+
+import { useEffect, useState } from 'react'
+import { useTranslations } from 'next-intl'
+import { AppMain, AppShell, Content, Topbar, TopbarSpacer, useShell } from '@/components/ui/app-shell'
+import { Icon } from '@/components/ui/icon'
+import { Sidebar, SidebarBrand, SidebarItem, SidebarNav } from '@/components/ui/sidebar'
+import { Link, usePathname } from '@/i18n/navigation'
+import { APP_NAV } from '@/lib/nav'
+import { AccountMenu } from './account-menu'
+import { NotificationBell } from './notification-bell'
+import styles from './app-frame.module.css'
+
+const COLLAPSED_KEY = 'app-sidebar-collapsed'
+
+/**
+ * De schil rond elke pagina (in src/app/[locale]/layout.tsx), dezelfde in elke app van ProjectX: de zijbalk met
+ * APP_NAV (src/lib/nav.ts), de bovenbalk met de hamburgerknop, de titel, het belletje en het account met Instellingen.
+ */
+export function AppFrame({ children }: { children: React.ReactNode }) {
+    const t = useTranslations('app')
+    const pathname = usePathname()
+    // Ingeklapt (alleen de iconen) of niet: deze browser onthoudt het
+    const [collapsed, setCollapsed] = useState(false)
+    useEffect(() => setCollapsed(localStorage.getItem(COLLAPSED_KEY) === '1'), [])
+    const collapse = (next: boolean) => {
+        setCollapsed(next)
+        localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0')
+    }
+    const current = APP_NAV.find(item => item.href === pathname) ?? APP_NAV[0]
+
+    return (
+        <AppShell collapsed={collapsed} onCollapsedChange={collapse}>
+            <CloseMenuOnNavigate />
+            <Sidebar hideCollapse data-testid='sidebar'>
+                <SidebarBrand logo={<Icon name='layers' />} name={t('name')} />
+                <SidebarNav>
+                    {APP_NAV.map(item => (
+                        <SidebarItem
+                            key={item.href}
+                            asChild
+                            icon={<Icon name={item.icon} />}
+                            active={item.href === current.href}
+                            data-testid={'nav-' + item.label}
+                        >
+                            <Link href={item.href}>{t('nav.' + item.label)}</Link>
+                        </SidebarItem>
+                    ))}
+                </SidebarNav>
+            </Sidebar>
+            <AppMain>
+                <Topbar>
+                    <SidebarToggle />
+                    <span className={styles.title} data-testid='topbar-title'>
+                        {t('nav.' + current.label)}
+                    </span>
+                    <TopbarSpacer />
+                    <NotificationBell />
+                    <AccountMenu />
+                </Topbar>
+                <Content>{children}</Content>
+            </AppMain>
+        </AppShell>
+    )
+}
+
+/** De hamburgerknop links in de bovenbalk: klapt de zijbalk in en uit. */
+function SidebarToggle() {
+    const t = useTranslations('app')
+    const { collapsed, setCollapsed } = useShell()
+    return (
+        <button
+            type='button'
+            className={styles.iconButton + ' ' + styles.toggle}
+            aria-label={t('toggleSidebar')}
+            title={t('toggleSidebar')}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed(!collapsed)}
+            data-testid='sidebar-toggle'
+        >
+            <Icon name='menu' size={20} />
+        </button>
+    )
+}
+
+/** Op een gsm: na een klik in het menu gaat het menu weer dicht. */
+function CloseMenuOnNavigate() {
+    const pathname = usePathname()
+    const { setMobileOpen } = useShell()
+    useEffect(() => setMobileOpen(false), [pathname, setMobileOpen])
+    return null
+}
+`
+
+const BELL_TSX = `'use client'
+
+import { useState } from 'react'
+import { useFormatter, useNow, useTranslations } from 'next-intl'
+import { Button } from '@/components/ui/button'
+import { EmptyState } from '@/components/ui/empty-state'
+import { Icon } from '@/components/ui/icon'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { useRouter } from '@/i18n/navigation'
+import { type AppNotification, useNotifications } from '@/lib/notifications'
+import styles from './app-frame.module.css'
+
+/** Het belletje in de bovenbalk: het aantal ongelezen meldingen, en de lijst (de bron: src/lib/notifications.ts). */
+export function NotificationBell() {
+    const t = useTranslations('app.notifications')
+    const router = useRouter()
+    const [open, setOpen] = useState(false)
+    const { items, markRead, markAllRead } = useNotifications()
+    const unread = items.filter(item => !item.read).length
+
+    function choose(item: AppNotification) {
+        setOpen(false)
+        markRead(item.id)
+        if (item.href) router.push(item.href)
+    }
+
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger
+                className={styles.iconButton}
+                aria-label={unread ? t('unread', { count: unread }) : t('title')}
+                title={t('title')}
+                data-testid='notifications-bell'
+            >
+                <Icon name='bell' size={19} />
+                {unread > 0 && (
+                    <span className={styles.count} data-testid='notifications-count'>
+                        {unread > 9 ? '9+' : unread}
+                    </span>
+                )}
+            </PopoverTrigger>
+            <PopoverContent align='end' flush className={styles.panel} data-testid='notifications-panel'>
+                <div className={styles.panelHead}>
+                    <span>{t('title')}</span>
+                    {unread > 0 && (
+                        <Button variant='link' size='sm' onClick={markAllRead}>
+                            {t('markAllRead')}
+                        </Button>
+                    )}
+                </div>
+                <div className={styles.list}>
+                    {items.length === 0 ? (
+                        <EmptyState
+                            size='sm'
+                            icon={<Icon name='bell' />}
+                            title={t('empty')}
+                            data-testid='notifications-empty'
+                        />
+                    ) : (
+                        items.map(item => (
+                            <button
+                                type='button'
+                                key={item.id}
+                                className={styles.item}
+                                data-unread={item.read ? undefined : ''}
+                                onClick={() => choose(item)}
+                                data-testid='notification'
+                            >
+                                <span className={styles.itemBody}>
+                                    <span className={styles.itemTitle}>{item.title}</span>
+                                    {item.body && <span className={styles.itemText}>{item.body}</span>}
+                                    <TimeAgo date={item.createdAt} />
+                                </span>
+                            </button>
+                        ))
+                    )}
+                </div>
+            </PopoverContent>
+        </Popover>
+    )
+}
+
+/**
+ * Hoe lang geleden (bv. "5 minuten geleden"), elke 30 seconden bijgewerkt. Een eigen component: de tijd van nu mag
+ * alleen in de browser gelezen worden, niet bij het vooraf bouwen van de pagina (dat meldt Next.js als fout).
+ */
+function TimeAgo({ date }: { date: string }) {
+    const format = useFormatter()
+    const now = useNow({ updateInterval: 30_000 })
+    return <span className={styles.itemTime}>{format.relativeTime(new Date(date), now)}</span>
+}
+`
+
+/** Het account rechtsboven. Met een backend vraagt het /api/auth/me (aanmelden via OIDC); anders alleen Instellingen. */
+const accountTsx = ({ backend }) => `'use client'
+
+import { ${backend ? 'useEffect, ' : ''}useState } from 'react'
+import { useTranslations } from 'next-intl'
+import { Avatar } from '@/components/ui/avatar'
+import { Button } from '@/components/ui/button'
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuSeparator,
+    DropdownMenuTrigger
+} from '@/components/ui/dropdown-menu'
+import { Icon } from '@/components/ui/icon'
+${backend ? "import { API_URL } from '@/lib/api'\n" : ''}import { SettingsDialog } from './settings-dialog'
+import styles from './app-frame.module.css'
+
+interface Me {
+    name?: string
+    email?: string
+}
+
+${
+    backend
+        ? `const SIGN_IN = API_URL + '/api/auth/login'
+const SIGN_OUT = API_URL + '/api/auth/logout'
+
+/**
+ * Rechtsboven: wie aangemeld is (naam en e-mail) met Instellingen en afmelden, zoals in Pasport. De backend weet wie
+ * er aangemeld is (GET /api/auth/me): 401 = niet aangemeld (een knop Aanmelden); kent de backend geen aanmelden, dan
+ * alleen Instellingen.
+ */`
+        : `// Zonder backend is er (nog) geen aanmelden: zet hier het adres van je login als je er een toevoegt
+const SIGN_IN = '/'
+const SIGN_OUT = '/'
+
+/**
+ * Rechtsboven: wie aangemeld is (naam en e-mail) met Instellingen en afmelden, zoals in Pasport. Zonder backend is er
+ * niemand aangemeld: dan alleen Instellingen.
+ */`
+}
+export function AccountMenu() {
+    const t = useTranslations('app')
+    const [settingsOpen, setSettingsOpen] = useState(false)
+${
+    backend
+        ? `    const [me, setMe] = useState<Me | null>(null)
+    const [signedOut, setSignedOut] = useState(false)
+
+    useEffect(() => {
+        let active = true
+        fetch(API_URL + '/api/auth/me', { credentials: 'include' })
+            .then(async response => {
+                if (!active) return
+                if (response.ok) setMe((await response.json()) as Me)
+                else if (response.status === 401) setSignedOut(true)
+            })
+            .catch(() => undefined)
+        return () => {
+            active = false
+        }
+    }, [])
+`
+        : `    const [me] = useState<Me | null>(null)
+    const [signedOut] = useState(false)
+`
+}
+    const settings = <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+
+    if (!me)
+        return (
+            <>
+                {signedOut && (
+                    <Button size='sm' asChild data-testid='account-sign-in'>
+                        <a href={SIGN_IN}>{t('account.signIn')}</a>
+                    </Button>
+                )}
+                <button
+                    type='button'
+                    className={styles.iconButton}
+                    aria-label={t('settings.open')}
+                    title={t('settings.open')}
+                    onClick={() => setSettingsOpen(true)}
+                    data-testid='settings-open'
+                >
+                    <Icon name='settings' size={19} />
+                </button>
+                {settings}
+            </>
+        )
+
+    const name = me.name || me.email || ''
+    return (
+        <>
+            <DropdownMenu>
+                <DropdownMenuTrigger className={styles.iconButton} aria-label={t('account.menu')} data-testid='account'>
+                    <Avatar name={name} size={32} />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align='end' minWidth={240}>
+                    <div className={styles.who}>
+                        <Avatar name={name} size={36} />
+                        <div className={styles.whoText}>
+                            <div className={styles.whoName}>{name}</div>
+                            {me.email && (
+                                <div className={styles.whoEmail} data-testid='account-email'>
+                                    {me.email}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                        icon={<Icon name='settings' />}
+                        onClick={() => setSettingsOpen(true)}
+                        data-testid='settings-open'
+                    >
+                        {t('settings.open')}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem icon={<Icon name='logout' />} destructive asChild data-testid='account-sign-out'>
+                        <a href={SIGN_OUT}>{t('account.signOut')}</a>
+                    </DropdownMenuItem>
+                </DropdownMenuContent>
+            </DropdownMenu>
+            {settings}
+        </>
+    )
+}
+`
+
+const SETTINGS_TSX = `'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { useLocale, useTranslations } from 'next-intl'
+import { Button } from '@/components/ui/button'
+import {
+    Dialog,
+    DialogBody,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle
+} from '@/components/ui/dialog'
+import { Icon, type IconName } from '@/components/ui/icon'
+import { Radio, RadioGroup } from '@/components/ui/radio-group'
+import { PALETTES, type Palette, type Theme, useTheme } from '@/components/ui/theme'
+import { routing } from '@/i18n/routing'
+import styles from './app-frame.module.css'
+
+const LANGUAGES: Record<string, string> = { en: 'English', nl: 'Nederlands', fr: 'Français', de: 'Deutsch' }
+const THEMES: { value: Theme; icon: IconName }[] = [
+    { value: 'light', icon: 'sun' },
+    { value: 'dark', icon: 'moon' },
+    { value: 'system', icon: 'monitor' }
+]
+
+/** Een andere taal: in de cookie die next-intl leest, en de pagina opnieuw laden. */
+function chooseLocale(locale: string) {
+    document.cookie = 'NEXT_LOCALE=' + locale + '; path=/; max-age=31536000; samesite=lax'
+    window.location.reload()
+}
+
+/**
+ * Instellingen: Weergave (licht, donker, systeem), Stijl en Taal onder elkaar, in één venster. Thema en stijl zie je
+ * meteen; Annuleren zet ze terug. Een nieuwe instelling: een sectie erbij, met haar teksten in app.settings.
+ */
+export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+    const t = useTranslations('app.settings')
+    const locale = useLocale()
+    const { theme, setTheme, palette, setPalette } = useTheme()
+    const [draft, setDraft] = useState({ theme, palette, locale })
+    const original = useRef({ theme, palette })
+
+    useEffect(() => {
+        if (!open) return
+        original.current = { theme, palette }
+        setDraft({ theme, palette, locale })
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- alleen bij het openen
+    }, [open])
+
+    function change(next: Partial<typeof draft>) {
+        if (next.theme) setTheme(next.theme)
+        if (next.palette) setPalette(next.palette)
+        setDraft(current => ({ ...current, ...next }))
+    }
+
+    function close(next: boolean) {
+        if (!next) {
+            setTheme(original.current.theme)
+            setPalette(original.current.palette)
+        }
+        onOpenChange(next)
+    }
+
+    function save() {
+        original.current = { theme: draft.theme, palette: draft.palette }
+        if (draft.locale !== locale) return chooseLocale(draft.locale)
+        onOpenChange(false)
+    }
+
+    const section = (id: string, icon: IconName, title: string, intro: string, body: React.ReactNode) => (
+        <section className={styles.section} data-testid={'settings-' + id}>
+            <h3 className={styles.sectionTitle}>
+                <Icon name={icon} size={16} />
+                {title}
+            </h3>
+            <p className={styles.sectionIntro}>{intro}</p>
+            {body}
+        </section>
+    )
+
+    return (
+        <Dialog open={open} onOpenChange={close}>
+            <DialogContent size='md' data-testid='settings-dialog'>
+                <DialogHeader>
+                    <DialogTitle>{t('title')}</DialogTitle>
+                    <DialogDescription>{t('intro')}</DialogDescription>
+                </DialogHeader>
+                <DialogBody>
+                    <div className={styles.sections}>
+                        {section(
+                            'appearance',
+                            'monitor',
+                            t('appearance'),
+                            t('appearanceIntro'),
+                            <RadioGroup
+                                value={draft.theme}
+                                onValueChange={value => change({ theme: value as Theme })}
+                                name='theme'
+                                className={styles.choices}
+                            >
+                                {THEMES.map(option => (
+                                    <Radio
+                                        key={option.value}
+                                        card
+                                        value={option.value}
+                                        label={
+                                            <span className={styles.choiceLabel}>
+                                                <Icon name={option.icon} size={16} /> {t('themes.' + option.value)}
+                                            </span>
+                                        }
+                                        data-testid={'settings-theme-' + option.value}
+                                    />
+                                ))}
+                            </RadioGroup>
+                        )}
+                        {section(
+                            'style',
+                            'layers',
+                            t('style'),
+                            t('styleIntro'),
+                            <RadioGroup
+                                value={draft.palette}
+                                onValueChange={value => change({ palette: value as Palette })}
+                                name='palette'
+                                className={styles.choices}
+                            >
+                                {PALETTES.map(option => (
+                                    <Radio
+                                        key={option.value}
+                                        card
+                                        value={option.value}
+                                        label={option.label}
+                                        data-testid={'settings-palette-' + option.value}
+                                    />
+                                ))}
+                            </RadioGroup>
+                        )}
+                        {section(
+                            'language',
+                            'globe',
+                            t('language'),
+                            t('languageIntro'),
+                            <RadioGroup
+                                value={draft.locale}
+                                onValueChange={value => change({ locale: value })}
+                                name='locale'
+                                className={styles.choices + ' ' + styles.choicesTwo}
+                            >
+                                {routing.locales.map(code => (
+                                    <Radio
+                                        key={code}
+                                        card
+                                        value={code}
+                                        label={LANGUAGES[code] ?? code}
+                                        data-testid={'settings-locale-' + code}
+                                    />
+                                ))}
+                            </RadioGroup>
+                        )}
+                    </div>
+                </DialogBody>
+                <DialogFooter>
+                    <Button variant='ghost' onClick={() => close(false)} data-testid='settings-cancel'>
+                        {t('cancel')}
+                    </Button>
+                    <Button onClick={save} data-testid='settings-save'>
+                        {t('save')}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    )
+}
+`
+
+/** De startpagina in de schil: de titel, de uitleg en de knoppen (en met een backend: of die bereikbaar is). */
+const pageTsx = ({ backend }) => `import { useTranslations } from 'next-intl'
+import { setRequestLocale } from 'next-intl/server'
+import { use } from 'react'
+import { PageHeader } from '@/components/ui/app-shell'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Icon } from '@/components/ui/icon'
+${backend ? "import { BackendStatus } from './backend-status'\n" : ''}import styles from './page.module.css'
+
+export default function Home({ params }: { params: Promise<{ locale: string }> }) {
+    const { locale } = use(params)
+    setRequestLocale(locale)
+    const t = useTranslations('home')
+
+    return (
+        <>
+            <PageHeader title={t('title')} description={t('intro')} actions={<Badge tone='accent'>{t('badge')}</Badge>} />
+            <Card>
+                <CardContent className={styles.content}>${
+                    backend
+                        ? `
+                    {/* Spreekt de backend aan (GET /api/health) */}
+                    <BackendStatus
+                        labels={{
+                            checking: t('${BACKEND_KEYS.checking}'),
+                            ok: t('${BACKEND_KEYS.ok}'),
+                            down: t('${BACKEND_KEYS.down}'),
+                            databaseOk: t('${BACKEND_KEYS.databaseOk}'),
+                            databaseDown: t('${BACKEND_KEYS.databaseDown}')
+                        }}
+                    />`
+                        : ''
+                }
+                    <div className={styles.buttons}>
+                        <Button asChild icon={<Icon name='externalLink' />}>
+                            <a href='https://nextjs.org/docs' target='_blank' rel='noreferrer'>
+                                {t('docs')}
+                            </a>
+                        </Button>
+                        <Button variant='secondary' asChild>
+                            <a href='${GITHUB_URL}' target='_blank' rel='noreferrer'>
+                                {t('github')}
+                            </a>
+                        </Button>
+                    </div>
+                </CardContent>
+            </Card>
+        </>
+    )
+}
+`
+
+const PAGE_CSS = `.content {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+`
+
+/** Met een backend: of hij bereikbaar is, als Badge (groen, rood of neutraal). */
+const BACKEND_STATUS_TSX = `'use client'
+
+import { useEffect, useState } from 'react'
+import { Badge } from '@/components/ui/badge'
+import { API_URL } from '@/lib/api'
+
+type State = 'checking' | 'ok' | 'down'
+type Text = State | 'databaseOk' | 'databaseDown'
+
+/** De tekst volgt /api/health: met een database meldt die ook of de database bereikbaar is. */
+const healthText = (body: { status?: string; database?: string }): Text =>
+    body.database === 'down' ? 'databaseDown' : body.status !== 'ok' ? 'down' : body.database === 'ok' ? 'databaseOk' : 'ok'
+
+const TONE = { checking: 'neutral', ok: 'green', down: 'red' } as const
+
+export function BackendStatus({ labels }: { labels: Record<Text, string> }) {
+    const [text, setText] = useState<Text>('checking')
+    const state: State = text === 'databaseOk' ? 'ok' : text === 'databaseDown' ? 'down' : text
+
+    useEffect(() => {
+        let active = true
+        fetch(API_URL + '/api/health')
+            .then(response => response.json() as Promise<{ status?: string; database?: string }>)
+            .then(body => active && setText(healthText(body)))
+            .catch(() => active && setText('down'))
+        return () => {
+            active = false
+        }
+    }, [])
+
+    return (
+        <div data-testid='backend-status' data-state={state} aria-live='polite'>
+            <Badge tone={TONE[state]}>{labels[text]}</Badge>
+        </div>
+    )
+}
+`
+
+/** Alle bestanden van de schil (paden vanaf ./frontend). */
+export function shellFiles({ backend = false } = {}) {
+    return {
+        'src/lib/nav.ts': NAV_TS,
+        'src/lib/notifications.ts': NOTIFICATIONS_TS,
+        'src/components/app/app-frame.tsx': FRAME_TSX,
+        'src/components/app/app-frame.module.css': FRAME_CSS,
+        'src/components/app/notification-bell.tsx': BELL_TSX,
+        'src/components/app/account-menu.tsx': accountTsx({ backend }),
+        'src/components/app/settings-dialog.tsx': SETTINGS_TSX,
+        'src/app/[locale]/page.tsx': pageTsx({ backend }),
+        'src/app/[locale]/page.module.css': PAGE_CSS,
+        ...(backend ? { 'src/app/[locale]/backend-status.tsx': BACKEND_STATUS_TSX } : {})
+    }
+}

@@ -14,6 +14,7 @@ import {
 } from '../palettes.js'
 import { BACKEND_KEYS, BASE_CSS, GITHUB_URL, ICONS, STARTER_MESSAGES, starterCss } from '../starter.js'
 import { API_URL } from '../backends/index.js'
+import { SHELL_MESSAGES, shellFiles } from './nextjs-shell.js'
 
 /**
  * next-intl, altijd en zonder vraag, zoals op de UI-website: vier talen (EN, NL, FR, DE), standaard Nederlands, en de
@@ -117,7 +118,7 @@ const layout = ({ ui, palette }) => `import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { hasLocale, NextIntlClientProvider } from 'next-intl'
 import { getTranslations, setRequestLocale } from 'next-intl/server'
-${ui ? "import { ThemeProvider } from '@/components/ui/theme'\n" : ''}import { routing } from '@/i18n/routing'
+${ui ? "import { AppFrame } from '@/components/app/app-frame'\nimport { ThemeProvider } from '@/components/ui/theme'\n" : ''}import { routing } from '@/i18n/routing'
 import '../globals.css'
 
 // De standaardstijl (kleuren en lettertype), gekozen bij de installatie: ${findPalette(palette).label}. De bezoeker kan
@@ -168,7 +169,8 @@ export default async function RootLayout({
                     ui
                         ? `
                     <ThemeProvider storageKey={THEME_KEY} defaultPalette={PALETTE}>
-                        {children}
+                        {/* Elke pagina in de schil van ProjectX (zijbalk, bovenbalk, belletje, account): zie DESIGN.md */}
+                        <AppFrame>{children}</AppFrame>
                     </ThemeProvider>
                 `
                         : '{children}'
@@ -480,6 +482,19 @@ export function globalsCss({ tailwind, ui, palette }) {
 
 /** Alle bestanden die next-intl en de startpagina in de frontend zetten (paden vanaf ./frontend). */
 export function intlFiles({ tailwind = false, ui = false, palette = PALETTES[0].id, backend = false } = {}) {
+    const messages = locale => (ui ? { ...MESSAGES[locale], app: SHELL_MESSAGES[locale] } : MESSAGES[locale])
+    // Met ProjectX UI (verplicht in de wizard): de schil van Pasport rond elke pagina, met Instellingen voor thema,
+    // stijl en taal. Zonder UI (alleen nog voor oudere aanroepen): de losse startpagina met de keuzes erop.
+    const starter = ui
+        ? shellFiles({ backend })
+        : {
+              'src/app/[locale]/page.tsx': page({ backend }),
+              'src/app/[locale]/page.module.css': starterCss({ module: true }),
+              'src/app/[locale]/language-switcher.tsx': SWITCHER,
+              'src/app/[locale]/palette-switcher.tsx': paletteSwitcher({ ui, palette }),
+              'src/app/[locale]/theme-toggle.tsx': toggle({ ui }),
+              ...(backend ? { 'src/app/[locale]/backend-status.tsx': BACKEND_STATUS } : {})
+          }
     return {
         'src/i18n/routing.ts': ROUTING,
         'src/i18n/request.ts': REQUEST,
@@ -487,14 +502,10 @@ export function intlFiles({ tailwind = false, ui = false, palette = PALETTES[0].
         'src/proxy.ts': PROXY,
         'src/app/globals.css': globalsCss({ tailwind, ui, palette }),
         'src/app/[locale]/layout.tsx': layout({ ui, palette }),
-        'src/app/[locale]/page.tsx': page({ backend }),
-        'src/app/[locale]/page.module.css': starterCss({ module: true }),
-        'src/app/[locale]/language-switcher.tsx': SWITCHER,
-        'src/app/[locale]/palette-switcher.tsx': paletteSwitcher({ ui, palette }),
-        'src/app/[locale]/theme-toggle.tsx': toggle({ ui }),
-        ...(backend ? { 'src/lib/api.ts': API_TS, 'src/app/[locale]/backend-status.tsx': BACKEND_STATUS } : {}),
+        ...starter,
+        ...(backend ? { 'src/lib/api.ts': API_TS } : {}),
         ...Object.fromEntries(
-            LOCALES.map(locale => [`messages/${locale}.json`, JSON.stringify(MESSAGES[locale], null, 4) + '\n'])
+            LOCALES.map(locale => [`messages/${locale}.json`, JSON.stringify(messages(locale), null, 4) + '\n'])
         )
     }
 }

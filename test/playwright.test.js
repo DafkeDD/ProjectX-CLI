@@ -39,8 +39,13 @@ test('beide: desktop en gsm, screenshots per taal, geen console-fouten, niets br
         assert.match(spec, /toHaveScreenshot/)
         assert.match(spec, /expectNoOverflow/)
         assert.match(spec, /fouten in de console/)
-        assert.match(spec, /selectOption\('de'\)/)
     }
+    // de taal: in de HTML-site met de keuzelijst, in Next.js in Instellingen (de schil)
+    assert.match(pick(playwrightFiles({ frontend: 'html', messages: HTML_MESSAGES }), 'home.spec'), /selectOption\('de'\)/)
+    const next = pick(playwrightFiles({ frontend: 'nextjs' }), 'home.spec')
+    for (const id of ['settings-locale-de', 'settings-palette-', 'settings-theme-dark', 'settings-cancel', 'settings-save', 'sidebar-toggle', 'notifications-bell', 'notifications-empty'])
+        assert.ok(next.includes(id), id)
+    assert.doesNotMatch(next, /theme-toggle|getByTestId\('palette'\)/)
 })
 
 test('de stappen: installeren (pakket, Chromium, scripts, .gitignore) en een zelftest', async () => {

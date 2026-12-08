@@ -36,7 +36,11 @@ stopt niet zolang het faalt.
    Kijk het na met de screenshots van Playwright (\`npm run test:e2e\`).
 5. **Vier talen.** Elke tekst op het scherm staat in \`messages/en.json\`, \`nl.json\`, \`fr.json\` en \`de.json\`, met
    dezelfde sleutels. Nooit een tekst rechtstreeks in een component.
-6. **Hetzelfde gedrag.** Thema en taal kies je in Instellingen (in het gebruikersmenu rechtsboven); een lege lijst
+6. **Eén schil.** Elke pagina staat in dezelfde schil als Pasport (\`src/components/app\`, \`<AppFrame>\` in de
+   layout): de zijbalk met de hamburgerknop, de bovenbalk met het belletje en rechts het account met Instellingen.
+   Een nieuwe pagina: een regel in \`src/lib/nav.ts\` (met \`app.nav.<label>\` in de vier talen). Nooit een eigen
+   \`AppShell\`, \`Sidebar\` of \`Topbar\` in een pagina; meldingen komen in het belletje (\`src/lib/notifications.ts\`).
+7. **Hetzelfde gedrag.** Thema, stijl en taal kies je in Instellingen (rechtsboven); een lege lijst
    toont een \`EmptyState\`, laden een \`Spinner\` of \`Skeleton\`, een fout een \`Alert\`, iets bevestigen een
    \`Dialog\` of \`AlertDialog\`.
 
@@ -66,9 +70,11 @@ Elke app van ProjectX ziet er hetzelfde uit. Voor je iets aan het scherm verande
 2. Gebruik de componenten van ProjectX UI (\`@/components/ui\`, zie de skill \`projectx-ui\`) en de tokens
    (\`var(--accent)\`, \`bg-accent\`, \`text-text-2\` ...). Nooit een andere bibliotheek, icoonset, vaste kleur of eigen
    lettertype.
-3. Zet elke nieuwe tekst in de vier talen (\`messages/en.json\`, \`nl.json\`, \`fr.json\`, \`de.json\`).
-4. Kijk na in licht en donker, op desktop en op een gsm.
-5. Voer daarna \`npm run check:design\` uit in ./frontend. Een wijziging is pas klaar als die slaagt; de Stop-hook van
+3. Elke pagina staat in de schil (\`<AppFrame>\` in de layout): een nieuwe pagina krijgt een regel in
+   \`src/lib/nav.ts\`, nooit een eigen zijbalk of bovenbalk.
+4. Zet elke nieuwe tekst in de vier talen (\`messages/en.json\`, \`nl.json\`, \`fr.json\`, \`de.json\`).
+5. Kijk na in licht en donker, op desktop en op een gsm.
+6. Voer daarna \`npm run check:design\` uit in ./frontend. Een wijziging is pas klaar als die slaagt; de Stop-hook van
    het project laat je anders niet stoppen.
 `
 

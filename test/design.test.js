@@ -129,6 +129,27 @@ test('check:design: elke tekst in de vier talen', async () => {
     }
 })
 
+test('check:design: elke pagina in de schil (AppFrame in de layout) en geen tweede schil', async () => {
+    const { root, check, done } = await project({
+        'src/app/[locale]/admin/page.tsx': [
+            "import { Sidebar } from '@/components/ui/sidebar'",
+            'export default () => <Sidebar>x</Sidebar>'
+        ].join('\n')
+    })
+    try {
+        const layout = path.join(root, 'src/app/[locale]/layout.tsx')
+        writeFileSync(layout, readFileSync(layout, 'utf8').replace('<AppFrame>{children}</AppFrame>', '{children}'))
+        const { status, out } = check()
+        assert.equal(status, 1)
+        assert.match(out, /layout\.tsx {2}pagina’s buiten de schil/)
+        assert.match(out, /admin[\\/]page\.tsx:2 {2}een eigen schil/)
+        assert.match(out, /src\/lib\/nav\.ts/)
+        assert.doesNotMatch(out, /app-frame\.tsx/)
+    } finally {
+        done()
+    }
+})
+
 test('check:design --hook: Claude stopt niet (exit 2), behalve als de hook hem al één keer tegenhield', async () => {
     const { root, done } = await project({ 'src/app/x.tsx': 'export const x = "#ff0000"' })
     try {

@@ -145,6 +145,96 @@ test('de knop licht/donker wisselt en onthoudt de keuze', async ({ page }, testI
 })
 `
 
+/**
+ * De schil van de Next.js-app (ProjectX UI): Instellingen (taal, stijl, licht/donker), de zijbalk en het belletje.
+ * Elke knop heeft een test.
+ */
+const shellTests = backend => `
+/** Opent Instellingen (opnieuw proberen tot React geladen is). */
+async function openSettings(page: Page) {
+    await expect(async () => {
+        await page.getByTestId('settings-open').click()
+        await expect(page.getByTestId('settings-dialog')).toBeVisible({ timeout: 1000 })
+    }).toPass()
+}
+
+test('Instellingen: een andere taal, opslaan, en de app onthoudt ze', async ({ page }) => {
+    await page.goto('/')
+    await openSettings(page)
+    await page.getByTestId('settings-locale-de').check()
+    await page.getByTestId('settings-save').click()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(MESSAGES.de.home.title)
+    await expect(page.locator('html')).toHaveAttribute('lang', 'de')
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(MESSAGES.de.home.title)
+})
+
+test('Instellingen: een andere stijl wisselt de kleuren en de app onthoudt ze', async ({ page }) => {
+    await page.goto('/')
+    const html = page.locator('html')
+    const next = (await html.getAttribute('data-palette')) === 'oceaan' ? 'roos' : 'oceaan'
+    const accent = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'))
+    const before = await accent()
+    await openSettings(page)
+    await page.getByTestId(\`settings-palette-\${next}\`).check()
+    await page.getByTestId('settings-save').click()
+    await expect(page.getByTestId('settings-dialog')).toBeHidden()
+    await expect(html).toHaveAttribute('data-palette', next)
+    expect(await accent(), 'de kleuren veranderen mee').not.toBe(before)
+    await page.reload()
+    await expect(html).toHaveAttribute('data-palette', next)
+})
+
+test('Instellingen: donker, opslaan en onthouden; Annuleren zet het terug', async ({ page }, testInfo) => {
+    await page.emulateMedia({ colorScheme: 'light' })
+    await page.goto('/')
+    const html = page.locator('html')
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    // Annuleren: je ziet donker meteen, maar het gaat terug
+    await openSettings(page)
+    await page.getByTestId('settings-theme-dark').check()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    await page.getByTestId('settings-cancel').click()
+    await expect(html).toHaveAttribute('data-theme', 'light')
+    // Opslaan: donker blijft, ook na herladen
+    await openSettings(page)
+    await page.getByTestId('settings-theme-dark').check()
+    await page.getByTestId('settings-save').click()
+    await expect(page.getByTestId('settings-dialog')).toBeHidden()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    ${waitForBackend(backend)}await page.screenshot({ path: \`e2e/screenshots/\${testInfo.project.name}-dark.png\`, fullPage: true })
+    await page.reload()
+    await expect(html).toHaveAttribute('data-theme', 'dark')
+    ${waitForBackend(backend)}await expect(page).toHaveScreenshot('dark.png', { fullPage: true })
+})
+
+test('de hamburgerknop klapt de zijbalk in en uit, en de app onthoudt het', async ({ page }, testInfo) => {
+    // Op een gsm is de zijbalk een menu (de knop van de bovenbalk opent het)
+    test.skip(testInfo.project.name === 'mobile', 'alleen op een breed scherm')
+    await page.goto('/')
+    const sidebar = page.getByTestId('sidebar')
+    await expect(sidebar).not.toHaveAttribute('data-collapsed', '')
+    await expect(async () => {
+        await page.getByTestId('sidebar-toggle').click()
+        await expect(sidebar).toHaveAttribute('data-collapsed', '', { timeout: 1000 })
+    }).toPass()
+    await page.reload()
+    await expect(sidebar).toHaveAttribute('data-collapsed', '')
+    await page.getByTestId('sidebar-toggle').click()
+    await expect(sidebar).not.toHaveAttribute('data-collapsed', '')
+})
+
+test('het belletje opent de meldingen (nog leeg)', async ({ page }) => {
+    await page.goto('/')
+    await expect(async () => {
+        await page.getByTestId('notifications-bell').click()
+        await expect(page.getByTestId('notifications-panel')).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await expect(page.getByTestId('notifications-empty')).toBeVisible()
+    await expect(page.getByTestId('notifications-count')).toHaveCount(0)
+})
+`
+
 /** De test van de Next.js-app (TypeScript, de teksten komen uit messages/*.json). */
 export const nextSpec = ({ backend = false } = {}) => `import { expect, test, type Page } from '@playwright/test'
 ${LOCALES.map(locale => `import ${locale} from '../messages/${locale}.json'`).join('\n')}
@@ -169,7 +259,7 @@ for (const locale of LOCALES) {
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.home.title')}${paletteTest}${themeTest(backend)}`
+${shellTests(backend)}`
 
 /** De test van de HTML-site (JavaScript; de verwachte teksten staan erin, dezelfde als in js/i18n.js). */
 export const htmlSpec = (messages, { backend = false } = {}) => `import { expect, test } from '@playwright/test'

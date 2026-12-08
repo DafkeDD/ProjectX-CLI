@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DEFAULT_LOCALE, intlFiles, intlStep, LOCALES, MESSAGES, patchNextConfig } from '../src/frontends/nextjs-intl.js'
+import { SHELL_MESSAGES } from '../src/frontends/nextjs-shell.js'
 
 /** Alle sleutels van een berichtenobject, als 'home.title' enz. */
 const keys = (object, prefix = '') =>
@@ -105,8 +106,66 @@ test('de stijl en licht/donker met ProjectX UI: eigen script in de layout, Theme
         assert.match(layout, /const THEME_KEY = 'lui-theme'/)
         // de kleuren komen uit de UI, niet dubbel
         assert.ok(!files['src/app/globals.css'].includes('--accent'))
-        assert.match(files['src/app/[locale]/theme-toggle.tsx'], /from '@\/components\/ui\/theme'/)
     }
+})
+
+test('met ProjectX UI: elke pagina in de schil van Pasport (zijbalk, belletje, account, Instellingen)', () => {
+    for (const backend of [false, true]) {
+        const files = intlFiles({ tailwind: false, ui: true, palette: 'bos', backend })
+        const layout = files['src/app/[locale]/layout.tsx']
+        assert.match(layout, /import \{ AppFrame \} from '@\/components\/app\/app-frame'/)
+        assert.match(layout, /<AppFrame>\{children\}<\/AppFrame>/)
+        for (const rel of [
+            'src/components/app/app-frame.tsx',
+            'src/components/app/app-frame.module.css',
+            'src/components/app/notification-bell.tsx',
+            'src/components/app/account-menu.tsx',
+            'src/components/app/settings-dialog.tsx',
+            'src/lib/nav.ts',
+            'src/lib/notifications.ts'
+        ])
+            assert.ok(files[rel], rel)
+        // de losse keuzes van de oude startpagina zijn weg: thema, stijl en taal staan in Instellingen
+        for (const rel of ['language-switcher.tsx', 'palette-switcher.tsx', 'theme-toggle.tsx'])
+            assert.equal(files[`src/app/[locale]/${rel}`], undefined, rel)
+        const frame = files['src/components/app/app-frame.tsx']
+        for (const id of ['sidebar', 'sidebar-toggle', 'topbar-title']) assert.ok(frame.includes(`'${id}'`), id)
+        const settings = files['src/components/app/settings-dialog.tsx']
+        for (const id of ['settings-dialog', 'settings-save', 'settings-cancel', "'settings-theme-' +", "'settings-palette-' +", "'settings-locale-' +"])
+            assert.ok(settings.includes(id), id)
+        // de schil gebruikt geen Tailwind-klassen (ook met plain CSS) en geen vaste kleuren
+        for (const rel of Object.keys(files).filter(rel => rel.startsWith('src/components/app/')))
+            assert.doesNotMatch(files[rel], /#[0-9a-f]{3,6}\b|className='[a-z-]+-\d/i, rel)
+        // het account vraagt de backend wie er aangemeld is (alleen met een backend)
+        const account = files['src/components/app/account-menu.tsx']
+        assert.equal(account.includes("API_URL + '/api/auth/me'"), backend)
+        assert.equal(Boolean(files['src/app/[locale]/backend-status.tsx']), backend)
+        assert.equal(files['src/app/[locale]/page.tsx'].includes('<BackendStatus'), backend)
+        // de teksten van de schil staan onder "app", in elke taal
+        for (const locale of LOCALES)
+            assert.deepEqual(JSON.parse(files[`messages/${locale}.json`]).app, SHELL_MESSAGES[locale], locale)
+    }
+})
+
+test('de schil: dezelfde sleutels in elke taal, en elke tekst die de schil gebruikt bestaat', () => {
+    const reference = keys(SHELL_MESSAGES.en).sort()
+    for (const locale of LOCALES) assert.deepEqual(keys(SHELL_MESSAGES[locale]).sort(), reference, locale)
+    const files = intlFiles({ ui: true, backend: true })
+    const lookup = (path, object) => path.split('.').reduce((node, part) => node?.[part], object)
+    for (const [rel, namespace] of [
+        ['src/components/app/app-frame.tsx', 'app'],
+        ['src/components/app/account-menu.tsx', 'app'],
+        ['src/components/app/notification-bell.tsx', 'app.notifications'],
+        ['src/components/app/settings-dialog.tsx', 'app.settings']
+    ]) {
+        // vaste sleutels ('nav.' + item.label en 'themes.' + value: de lijsten zelf staan in de teksten)
+        const used = [...files[rel].matchAll(/\bt\('([a-zA-Z.]*[a-zA-Z])'[,)]/g)].map(match => match[1])
+        assert.ok(used.length > 0, rel)
+        for (const key of used) assert.ok(lookup(`${namespace}.${key}`, { app: SHELL_MESSAGES.nl }), `${rel}: ${key}`)
+    }
+    const page = files['src/app/[locale]/page.tsx']
+    for (const key of [...page.matchAll(/\bt\('([a-zA-Z.]+)'\)/g)].map(match => match[1]))
+        for (const locale of LOCALES) assert.ok(MESSAGES[locale].home[key], `${locale}: home.${key}`)
 })
 
 test('de startpagina: elke tekst die de pagina gebruikt bestaat in elke taal', () => {
@@ -122,9 +181,9 @@ test('de startpagina: elke tekst die de pagina gebruikt bestaat in elke taal', (
     )
 })
 
-test('de stijlkeuze: met UI via useTheme(), zonder UI zelf (alle stijlen in globals.css)', () => {
+test('de stijlkeuze: met UI in Instellingen (useTheme), zonder UI zelf (alle stijlen in globals.css)', () => {
     const withUi = intlFiles({ ui: true, palette: 'oceaan' })
-    assert.match(withUi['src/app/[locale]/palette-switcher.tsx'], /const \{ palette, setPalette \} = useTheme\(\)/)
+    assert.match(withUi['src/components/app/settings-dialog.tsx'], /const \{ theme, setTheme, palette, setPalette \} = useTheme\(\)/)
     const without = intlFiles({ ui: false, palette: 'oceaan' })
     const switcher = without['src/app/[locale]/palette-switcher.tsx']
     assert.match(switcher, /const DEFAULT_PALETTE = 'oceaan'/)
@@ -132,8 +191,6 @@ test('de stijlkeuze: met UI via useTheme(), zonder UI zelf (alle stijlen in glob
     assert.match(switcher, /const STORAGE_KEY = 'lui-theme-palette'/)
     for (const id of ['dafkedd', 'neutraal', 'oceaan', 'roos', 'bos', 'terra'])
         assert.ok(without['src/app/globals.css'].includes(`:root[data-palette='${id}']`), id)
-    for (const files of [withUi, without]) {
-        assert.match(files['src/app/[locale]/palette-switcher.tsx'], /data-testid='palette'/)
-        assert.match(files['src/app/[locale]/language-switcher.tsx'], /data-testid='language'/)
-    }
+    assert.match(without['src/app/[locale]/palette-switcher.tsx'], /data-testid='palette'/)
+    assert.match(without['src/app/[locale]/language-switcher.tsx'], /data-testid='language'/)
 })

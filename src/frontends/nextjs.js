@@ -5,7 +5,7 @@ import { devCheckStep } from '../devcheck.js'
 import { playwrightSteps } from '../playwright.js'
 import { prettierSteps } from '../prettier.js'
 import { timed } from '../progress.js'
-import { askUi, UI_PRETTIER_IGNORE, uiStep } from '../projectx-ui.js'
+import { UI_PRETTIER_IGNORE, uiStep } from '../projectx-ui.js'
 import { intlStep } from './nextjs-intl.js'
 import { askPalette, styleLine } from '../palettes.js'
 import { run } from '../runner.js'
@@ -57,9 +57,9 @@ export const nextjs = {
 
     async ask({ prompts }) {
         const styling = await askStyling(prompts)
-        const ui = await askUi(prompts)
         const palette = await askPalette(prompts)
-        return { styling, ui, palette }
+        // ProjectX UI is verplicht (geen vraag meer): elke app krijgt dezelfde componenten en de schil van Pasport
+        return { styling, ui: true, palette }
     },
 
     steps({ projectDir, answers, exec = run, fetch, start }) {

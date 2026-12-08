@@ -154,6 +154,23 @@ if (LOCALES.some(locale => existsSync(messageFile(locale)))) {
     }
 }
 
+// 5. Elke pagina in de schil (AppFrame): de layout zet ze erin, en er is geen tweede schil
+const FRAME = path.join(ROOT, 'src', 'components', 'app', 'app-frame.tsx')
+if (existsSync(FRAME)) {
+    const layouts = ['src/app/[locale]/layout.tsx', 'src/app/layout.tsx'].map(rel => path.join(ROOT, rel)).filter(existsSync)
+    const root = layouts[0]
+    if (root && !/<AppFrame[\s>]/.test(readFileSync(root, 'utf8')))
+        report(root, 0, 'pagina’s buiten de schil', 'zet {children} in <AppFrame> (uit @/components/app/app-frame): elke pagina in dezelfde schil')
+    for (const file of files(path.join(ROOT, 'src')))
+        if (!file.startsWith(path.dirname(FRAME)) && /\.[jt]sx$/.test(file))
+            readFileSync(file, 'utf8')
+                .split('\n')
+                .forEach((line, index) => {
+                    if (/<(AppShell|Sidebar|Topbar)[\s>]/.test(line) && !line.includes('design-ok:'))
+                        report(file, index + 1, 'een eigen schil', 'de schil staat in src/components/app (AppFrame); een pagina erbij: een regel in src/lib/nav.ts')
+                })
+}
+
 if (!problems.length) {
     if (!HOOK) console.log('check:design: alles volgt het design van ProjectX (DESIGN.md).')
     process.exit(0)
