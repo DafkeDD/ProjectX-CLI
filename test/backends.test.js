@@ -40,6 +40,7 @@ test('NestJS: installeren, eigen bestanden, Prettier, controle en de dev-server'
 
         assert.deepEqual(calls, [
             `npx ${createArgs().join(' ')} @ .`,
+            'npm run check:api @ backend',
             'npm install --save-dev prettier@latest @ backend',
             'npm run format @ backend',
             'npm run build @ backend',
@@ -121,6 +122,7 @@ test('Express: eigen bestanden, pakketten op @latest, Prettier, controle en de d
         assert.deepEqual(calls, [
             'npm install express@latest cors@latest @ backend',
             `npm install --save-dev ${DEV_PACKAGES.join(' ')} @ backend`,
+            'npm run check:api @ backend',
             'npm install --save-dev prettier@latest @ backend',
             'npm run format @ backend',
             'npm run build @ backend',

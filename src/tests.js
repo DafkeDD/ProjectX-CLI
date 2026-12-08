@@ -80,14 +80,27 @@ export const testsStopHook = (frontend = 'frontend') => ({
 
 /** Voegt de Stop-hook toe aan een bestaande settings.json (of maakt er een), zonder iets anders te veranderen. */
 export function withTestsStopHook(settings = {}, hook = testsStopHook()) {
+    const command = hook.hooks[0].command
     const stop = settings.hooks?.Stop ?? []
-    const present = stop.some(entry => entry.hooks?.some(item => item.command?.includes(TESTS_SCRIPT)))
+    const present = stop.some(entry => entry.hooks?.some(item => item.command === command))
     return present ? settings : { ...settings, hooks: { ...settings.hooks, Stop: [...stop, hook] } }
 }
 
 async function readJson(file, fallback) {
     return existsSync(file) ? JSON.parse(await fs.readFile(file, 'utf8')) : fallback
 }
+
+/** Zet de Stop-hook in .claude/settings.json van het project (één keer). */
+async function addStopHook(projectDir, hook) {
+    const settingsFile = path.join(projectDir, '.claude', 'settings.json')
+    await fs.mkdir(path.dirname(settingsFile), { recursive: true })
+    await fs.writeFile(
+        settingsFile,
+        JSON.stringify(withTestsStopHook(await readJson(settingsFile, {}), hook), null, 2) + '\n'
+    )
+}
+
+const relativeDir = (projectDir, root) => path.relative(projectDir, root).replaceAll('\\', '/')
 
 /** De regel, de skill, het script, npm run check:tests en de hook. root = ./frontend, projectDir = het project. */
 export async function writeTestsRule({ root, projectDir = path.dirname(root) }) {
@@ -97,11 +110,96 @@ export async function writeTestsRule({ root, projectDir = path.dirname(root) }) 
         [TESTS_SCRIPT]: await fs.readFile(SOURCE, 'utf8')
     })
     await addScripts(root, { 'check:tests': TESTS_COMMAND })
-    const settingsFile = path.join(projectDir, '.claude', 'settings.json')
-    const hook = testsStopHook(path.relative(projectDir, root).replaceAll('\\', '/'))
-    await fs.mkdir(path.dirname(settingsFile), { recursive: true })
-    await fs.writeFile(
-        settingsFile,
-        JSON.stringify(withTestsStopHook(await readJson(settingsFile, {}), hook), null, 2) + '\n'
-    )
+    await addStopHook(projectDir, testsStopHook(relativeDir(projectDir, root)))
 }
+
+/**
+ * Elk endpoint heeft een test, verplicht in elke backend van de CLI (Express en NestJS). De backend krijgt:
+ * - TESTS.md: de regel;
+ * - .claude/skills/projectx-api-tests: Claude leest de regel vóór elke wijziging aan de API;
+ * - scripts/check-api.mjs en npm run check:api: faalt als een route (methode + pad) in geen enkele test aangeroepen
+ *   wordt;
+ * - in het project een Stop-hook voor Claude Code: Claude stopt niet zolang check:api faalt.
+ */
+export const API_SCRIPT = 'scripts/check-api.mjs'
+export const API_COMMAND = 'node scripts/check-api.mjs'
+const API_SOURCE = new URL('./tests/check-api.mjs', import.meta.url)
+
+export const API_TESTS_MD = `# Elk endpoint heeft een test
+
+Elke route van de API (methode + pad) heeft een test die hem echt aanroept. Dit is geen voorstel maar een regel.
+\`npm run check:api\` controleert het en faalt bij een route zonder test; Claude Code stopt niet zolang het faalt.
+
+## De regels
+
+1. **Elke route wordt aangeroepen in een test**, met dezelfde methode: \`request(app).post('/api/notes')\` (Express)
+   of \`request(app.getHttpServer()).post('/api/notes')\` (NestJS), in \`test/\` of in een \`*.spec.ts\`/\`*.test.ts\`.
+   Een pad met een parameter (\`/api/notes/:id\`) mag je aanroepen met een echte waarde
+   (\`\`/api/notes/\${id}\`\`).
+2. **Kijk het antwoord na**: de status en de inhoud, en wat er in de database veranderd is. Alleen aanroepen is geen
+   test.
+3. **Ook de foutgevallen**: zonder aanmelding (401), zonder rechten (403), verkeerde invoer (400), iets dat niet
+   bestaat (404).
+4. **Met de echte database** als de backend er een heeft: geen mocks voor de SQL.
+5. **Een nieuw endpoint is pas klaar** als \`npm run check:api\` en \`npm test\` slagen.
+
+## Uitzonderingen
+
+Kan een route echt niet getest worden, zet dan \`test-ok: <waarom>\` in een commentaar op de regel van de route (of
+de regel erboven). Gebruik dat zelden.
+
+## Controleren
+
+\`\`\`bash
+npm run check:api   # heeft elk endpoint een test?
+npm test            # slagen ze?
+\`\`\`
+
+\`check:api\` kijkt of er een test bestaat, niet of hij slaagt: dat doet \`npm test\`.
+`
+
+export const API_TESTS_SKILL_MD = `---
+name: projectx-api-tests
+description: Elk endpoint van de backend heeft een test (verplicht). Laad dit vóór je een route, controller, endpoint of databasequery toevoegt of verandert in ./backend, en om na te gaan of een wijziging getest is.
+---
+
+Elke route van de API heeft een test die hem aanroept. Voor je iets aan de API verandert:
+
+1. Lees \`TESTS.md\` in ./backend: de regels zijn verplicht, geen voorstel.
+2. Schrijf of breid een test uit (Vitest + Supertest): roep de route aan met dezelfde methode en kijk de status, de
+   inhoud en de database na, ook de foutgevallen (401, 403, 400, 404).
+3. Voer \`npm run check:api\` en \`npm test\` uit in ./backend. Een wijziging is pas klaar als beide slagen; de
+   Stop-hook van het project laat je anders niet stoppen.
+`
+
+/** De Stop-hook van Claude Code: check:api moet slagen. `backend` is de map van de backend vanuit het project. */
+export const apiStopHook = (backend = 'backend') => ({
+    matcher: '',
+    hooks: [
+        {
+            type: 'command',
+            command: `node "$CLAUDE_PROJECT_DIR/${backend ? `${backend}/` : ''}${API_SCRIPT}" --hook`
+        }
+    ]
+})
+
+/** De regel, de skill, het script, npm run check:api en de hook. root = ./backend, projectDir = het project. */
+export async function writeApiRule({ root, projectDir = path.dirname(root) }) {
+    await writeFiles(root, {
+        'TESTS.md': API_TESTS_MD,
+        '.claude/skills/projectx-api-tests/SKILL.md': API_TESTS_SKILL_MD,
+        [API_SCRIPT]: await fs.readFile(API_SOURCE, 'utf8')
+    })
+    await addScripts(root, { 'check:api': API_COMMAND })
+    await addStopHook(projectDir, apiStopHook(relativeDir(projectDir, root)))
+}
+
+/** De stap voor een backend: de regel schrijven en npm run check:api (faalt bij een endpoint zonder test). */
+export const apiTestsStep = ({ root, projectDir, exec }) => ({
+    seconds: 2,
+    title: 'Elk endpoint heeft een test (npm run check:api)',
+    run: async () => {
+        await writeApiRule({ root, projectDir })
+        await exec('npm', ['run', 'check:api'], { cwd: root })
+    }
+})

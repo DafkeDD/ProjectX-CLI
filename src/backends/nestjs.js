@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { apiTestsStep } from '../tests.js'
 import { backendCheckStep } from '../backend-check.js'
 import { databases } from '../databases/index.js'
 import { NEST_DATABASE_FILES } from '../databases/postgres-files.js'
@@ -163,6 +164,8 @@ export const nestjs = {
                 : []),
             // Met aanmelden (OIDC): /api/auth en de instellingen in .env
             ...(oidc ? [oidcBackendStep({ root, framework: 'nestjs', oidc, backendPort: PORT })] : []),
+            // Elk endpoint heeft een test: de regel, npm run check:api en de Stop-hook
+            apiTestsStep({ root, projectDir, exec }),
             timed(prettier.install, 8),
             timed(prettier.format, 5),
             {
