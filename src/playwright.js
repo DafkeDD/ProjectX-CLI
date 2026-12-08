@@ -224,6 +224,30 @@ test('de hamburgerknop klapt de zijbalk in en uit, en de app onthoudt het', asyn
     await expect(sidebar).not.toHaveAttribute('data-collapsed', '')
 })
 
+test('het zoekveld: Ctrl K opent het, het vindt de pagina en Enter gaat erheen', async ({ page }, testInfo) => {
+    await page.goto('/')
+    const dialog = page.getByTestId('search-dialog')
+    // Op een gsm het vergrootglas, anders het brede zoekveld (of Ctrl K)
+    const open = testInfo.project.name === 'mobile' ? 'search-open-mobile' : 'search-open'
+    await expect(async () => {
+        await page.getByTestId(open).click()
+        await expect(dialog).toBeVisible({ timeout: 1000 })
+    }).toPass()
+    await page.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+    await page.keyboard.press('Control+k')
+    await expect(dialog).toBeVisible()
+    const input = page.getByTestId('search-input')
+    await input.fill('zzzz-niets')
+    await expect(page.getByTestId('search-empty')).toBeVisible()
+    const locale = (await page.locator('html').getAttribute('lang')) as keyof typeof MESSAGES
+    await input.fill(MESSAGES[locale].app.nav.overview.slice(0, 3))
+    await expect(page.getByTestId('search-result').first()).toBeVisible()
+    await input.press('Enter')
+    await expect(dialog).toBeHidden()
+    await expect(page.getByTestId('topbar-title')).toHaveText(/.+/)
+})
+
 test('het belletje opent de meldingen (nog leeg)', async ({ page }) => {
     await page.goto('/')
     await expect(async () => {

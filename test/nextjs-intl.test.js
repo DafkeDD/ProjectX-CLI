@@ -119,6 +119,7 @@ test('met ProjectX UI: elke pagina in de schil van Pasport (zijbalk, belletje, a
             'src/components/app/app-frame.tsx',
             'src/components/app/app-frame.module.css',
             'src/components/app/notification-bell.tsx',
+            'src/components/app/search-field.tsx',
             'src/components/app/account-menu.tsx',
             'src/components/app/settings-dialog.tsx',
             'src/lib/nav.ts',
@@ -130,6 +131,10 @@ test('met ProjectX UI: elke pagina in de schil van Pasport (zijbalk, belletje, a
             assert.equal(files[`src/app/[locale]/${rel}`], undefined, rel)
         const frame = files['src/components/app/app-frame.tsx']
         for (const id of ['sidebar', 'sidebar-toggle', 'topbar-title']) assert.ok(frame.includes(`'${id}'`), id)
+        assert.match(frame, /<SearchField \/>/)
+        const search = files['src/components/app/search-field.tsx']
+        for (const id of ['search-open', 'search-open-mobile', 'search-dialog', 'search-input', 'search-empty', 'search-result'])
+            assert.ok(search.includes(`'${id}'`), id)
         const settings = files['src/components/app/settings-dialog.tsx']
         for (const id of ['settings-dialog', 'settings-save', 'settings-cancel', "'settings-theme-' +", "'settings-palette-' +", "'settings-locale-' +"])
             assert.ok(settings.includes(id), id)
@@ -156,6 +161,7 @@ test('de schil: dezelfde sleutels in elke taal, en elke tekst die de schil gebru
         ['src/components/app/app-frame.tsx', 'app'],
         ['src/components/app/account-menu.tsx', 'app'],
         ['src/components/app/notification-bell.tsx', 'app.notifications'],
+        ['src/components/app/search-field.tsx', 'app'],
         ['src/components/app/settings-dialog.tsx', 'app.settings']
     ]) {
         // vaste sleutels ('nav.' + item.label en 'themes.' + value: de lijsten zelf staan in de teksten)

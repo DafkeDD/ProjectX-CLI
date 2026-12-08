@@ -15,6 +15,7 @@ export const SHELL_MESSAGES = {
         name: 'ProjectX',
         nav: { overview: 'Overview' },
         toggleSidebar: 'Collapse or expand the sidebar',
+        search: { placeholder: 'Search…', empty: 'Nothing found', pages: 'Pages' },
         notifications: {
             title: 'Notifications',
             unread: '{count} unread notifications',
@@ -41,6 +42,7 @@ export const SHELL_MESSAGES = {
         name: 'ProjectX',
         nav: { overview: 'Overzicht' },
         toggleSidebar: 'Zijbalk in- of uitklappen',
+        search: { placeholder: 'Zoeken…', empty: 'Niets gevonden', pages: "Pagina's" },
         notifications: {
             title: 'Meldingen',
             unread: '{count} ongelezen meldingen',
@@ -67,6 +69,7 @@ export const SHELL_MESSAGES = {
         name: 'ProjectX',
         nav: { overview: 'Aperçu' },
         toggleSidebar: 'Replier ou déplier la barre latérale',
+        search: { placeholder: 'Rechercher…', empty: 'Aucun résultat', pages: 'Pages' },
         notifications: {
             title: 'Notifications',
             unread: '{count} notifications non lues',
@@ -93,6 +96,7 @@ export const SHELL_MESSAGES = {
         name: 'ProjectX',
         nav: { overview: 'Übersicht' },
         toggleSidebar: 'Seitenleiste ein- oder ausklappen',
+        search: { placeholder: 'Suchen…', empty: 'Nichts gefunden', pages: 'Seiten' },
         notifications: {
             title: 'Benachrichtigungen',
             unread: '{count} ungelesene Benachrichtigungen',
@@ -177,6 +181,22 @@ const FRAME_CSS = `/* De schil van de app: alleen tokens (var(--...)), zodat lic
 .iconButton:hover {
     background: var(--surface-3);
     color: var(--text);
+}
+
+/* Het zoekveld: breed op een groot scherm, een vergrootglas op een gsm */
+.searchNarrow {
+    display: none;
+}
+
+@media (max-width: 640px) {
+    /* !important: de knop van ProjectX UI zet zelf display */
+    .searchWide {
+        display: none !important;
+    }
+
+    .searchNarrow {
+        display: grid;
+    }
 }
 
 /* De hamburgerknop: alleen op een breed scherm (op een gsm opent de Topbar zelf het menu) */
@@ -379,13 +399,15 @@ import { Link, usePathname } from '@/i18n/navigation'
 import { APP_NAV } from '@/lib/nav'
 import { AccountMenu } from './account-menu'
 import { NotificationBell } from './notification-bell'
+import { SearchField } from './search-field'
 import styles from './app-frame.module.css'
 
 const COLLAPSED_KEY = 'app-sidebar-collapsed'
 
 /**
  * De schil rond elke pagina (in src/app/[locale]/layout.tsx), dezelfde in elke app van ProjectX: de zijbalk met
- * APP_NAV (src/lib/nav.ts), de bovenbalk met de hamburgerknop, de titel, het belletje en het account met Instellingen.
+ * APP_NAV (src/lib/nav.ts), de bovenbalk met de hamburgerknop, de titel, het zoekveld (Ctrl K), het belletje en het
+ * account met Instellingen.
  */
 export function AppFrame({ children }: { children: React.ReactNode }) {
     const t = useTranslations('app')
@@ -425,6 +447,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                         {t('nav.' + current.label)}
                     </span>
                     <TopbarSpacer />
+                    <SearchField />
                     <NotificationBell />
                     <AccountMenu />
                 </Topbar>
@@ -459,6 +482,84 @@ function CloseMenuOnNavigate() {
     const { setMobileOpen } = useShell()
     useEffect(() => setMobileOpen(false), [pathname, setMobileOpen])
     return null
+}
+`
+
+const SEARCH_TSX = `'use client'
+
+import { useState } from 'react'
+import { useTranslations } from 'next-intl'
+import {
+    CommandDialog,
+    CommandEmpty,
+    CommandGroup,
+    CommandInput,
+    CommandItem,
+    CommandList,
+    CommandTrigger
+} from '@/components/ui/command'
+import { Icon } from '@/components/ui/icon'
+import { useRouter } from '@/i18n/navigation'
+import { APP_NAV } from '@/lib/nav'
+import styles from './app-frame.module.css'
+
+/**
+ * Het zoekveld in de bovenbalk: Ctrl K (of ⌘K) opent het overal. Je vindt de pagina's uit APP_NAV (src/lib/nav.ts);
+ * Enter of een klik gaat ernaartoe. Eigen resultaten (klanten, documenten...): een extra CommandGroup hieronder.
+ */
+export function SearchField() {
+    const t = useTranslations('app')
+    const router = useRouter()
+    const [open, setOpen] = useState(false)
+
+    function go(href: string) {
+        setOpen(false)
+        router.push(href)
+    }
+
+    return (
+        <>
+            <CommandTrigger
+                placeholder={t('search.placeholder')}
+                onClick={() => setOpen(true)}
+                className={styles.searchWide}
+                data-testid='search-open'
+            />
+            <button
+                type='button'
+                className={styles.iconButton + ' ' + styles.searchNarrow}
+                aria-label={t('search.placeholder')}
+                title={t('search.placeholder')}
+                onClick={() => setOpen(true)}
+                data-testid='search-open-mobile'
+            >
+                <Icon name='search' size={19} />
+            </button>
+            <CommandDialog
+                open={open}
+                onOpenChange={setOpen}
+                aria-label={t('search.placeholder')}
+                data-testid='search-dialog'
+            >
+                <CommandInput placeholder={t('search.placeholder')} data-testid='search-input' />
+                <CommandList>
+                    <CommandEmpty data-testid='search-empty'>{t('search.empty')}</CommandEmpty>
+                    <CommandGroup heading={t('search.pages')}>
+                        {APP_NAV.map(item => (
+                            <CommandItem
+                                key={item.href}
+                                icon={<Icon name={item.icon} />}
+                                onSelect={() => go(item.href)}
+                                data-testid='search-result'
+                            >
+                                {t('nav.' + item.label)}
+                            </CommandItem>
+                        ))}
+                    </CommandGroup>
+                </CommandList>
+            </CommandDialog>
+        </>
+    )
 }
 `
 
@@ -977,6 +1078,7 @@ export function shellFiles({ backend = false } = {}) {
         'src/components/app/app-frame.tsx': FRAME_TSX,
         'src/components/app/app-frame.module.css': FRAME_CSS,
         'src/components/app/notification-bell.tsx': BELL_TSX,
+        'src/components/app/search-field.tsx': SEARCH_TSX,
         'src/components/app/account-menu.tsx': accountTsx({ backend }),
         'src/components/app/settings-dialog.tsx': SETTINGS_TSX,
         'src/app/[locale]/page.tsx': pageTsx({ backend }),

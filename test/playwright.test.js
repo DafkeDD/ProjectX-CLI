@@ -43,7 +43,7 @@ test('beide: desktop en gsm, screenshots per taal, geen console-fouten, niets br
     // de taal: in de HTML-site met de keuzelijst, in Next.js in Instellingen (de schil)
     assert.match(pick(playwrightFiles({ frontend: 'html', messages: HTML_MESSAGES }), 'home.spec'), /selectOption\('de'\)/)
     const next = pick(playwrightFiles({ frontend: 'nextjs' }), 'home.spec')
-    for (const id of ['settings-locale-de', 'settings-palette-', 'settings-theme-dark', 'settings-cancel', 'settings-save', 'sidebar-toggle', 'notifications-bell', 'notifications-empty'])
+    for (const id of ['settings-locale-de', 'settings-palette-', 'settings-theme-dark', 'settings-cancel', 'settings-save', 'sidebar-toggle', 'notifications-bell', 'notifications-empty', 'search-open', 'search-input', 'search-empty'])
         assert.ok(next.includes(id), id)
     assert.doesNotMatch(next, /theme-toggle|getByTestId\('palette'\)/)
 })
