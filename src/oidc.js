@@ -226,7 +226,7 @@ export function pasportSteps({ projectDir, oidc, backendPort, exec = run, portFr
 }
 
 /** De aanmelding zelf, zonder framework en zonder pakketten: in elke backend hetzelfde. */
-export const OIDC_TS = `import { createHash, createPublicKey, randomBytes, verify, type JsonWebKey } from 'node:crypto'
+export const OIDC_TS = `import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import type { Request, Response } from 'express'
 
@@ -260,6 +260,9 @@ interface Discovery {
     jwks_uri: string
     end_session_endpoint?: string
 }
+
+// Een sleutel van de OIDC-server zoals createPublicKey hem wil (het type verschilt tussen versies van @types/node)
+type Jwk = Extract<Parameters<typeof createPublicKey>[0], { format: 'jwk' }>['key']
 
 const STATE_COOKIE = 'app_oidc_state'
 const SESSION_COOKIE = 'app_session'
@@ -298,7 +301,7 @@ const cookie = (maxAgeSeconds?: number) => ({
 async function checkIdToken(idToken: string, nonce: string): Promise<User> {
     const [header, payload, signature] = idToken.split('.')
     const head = JSON.parse(Buffer.from(header, 'base64url').toString()) as { kid?: string; alg?: string }
-    const { keys } = (await (await fetch((await openid()).jwks_uri)).json()) as { keys: (JsonWebKey & { kid?: string })[] }
+    const { keys } = (await (await fetch((await openid()).jwks_uri)).json()) as { keys: (Jwk & { kid?: string })[] }
     const jwk = keys.find(key => key.kid === head.kid)
     if (head.alg !== 'RS256' || !jwk) throw new Error('Onbekende sleutel')
     const key = createPublicKey({ key: jwk, format: 'jwk' })
@@ -444,19 +447,82 @@ export class AuthController {
 }
 `
 
-/** Een test: zonder aanmelding geeft /api/auth/me 401. */
+/** De tests van /api/auth: elke route (login, register, callback, logout, me), zonder echte OIDC-server. */
+const AUTH_CASES = server => `    // De OIDC-server nagebootst: alleen zijn discovery is nodig voor deze routes
+    const realFetch = globalThis.fetch
+    const DISCOVERY = {
+        issuer: 'https://pasport.test',
+        authorization_endpoint: 'https://pasport.test/oidc/authorize',
+        token_endpoint: 'https://pasport.test/oidc/token',
+        jwks_uri: 'https://pasport.test/oidc/jwks',
+        end_session_endpoint: 'https://pasport.test/oidc/logout'
+    }
+
+    beforeAll(() => {
+        globalThis.fetch = (async () => new Response(JSON.stringify(DISCOVERY), { status: 200 })) as typeof fetch
+    })
+
+    afterAll(() => {
+        globalThis.fetch = realFetch
+    })
+
+    it('GET /api/auth/me zonder aanmelding: 401', async () => {
+        const response = await request(${server}).get('/api/auth/me')
+        expect(response.status).toBe(401)
+        expect(response.body).toEqual({ error: 'not-signed-in' })
+    })
+
+    it('GET /api/auth/login: naar de OIDC-server, met PKCE en een state-cookie', async () => {
+        const response = await request(${server}).get('/api/auth/login')
+        expect(response.status).toBe(302)
+        const url = new URL(response.headers.location)
+        expect(url.origin + url.pathname).toBe(DISCOVERY.authorization_endpoint)
+        expect(url.searchParams.get('response_type')).toBe('code')
+        expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+        expect(url.searchParams.get('prompt')).toBeNull()
+        expect(String(response.headers['set-cookie'])).toContain(\`app_oidc_state=\${url.searchParams.get('state')}\`)
+    })
+
+    it('GET /api/auth/register: naar de OIDC-server om een account te maken', async () => {
+        const response = await request(${server}).get('/api/auth/register')
+        expect(response.status).toBe(302)
+        expect(new URL(response.headers.location).searchParams.get('prompt')).toBe('create')
+    })
+
+    it('GET /api/auth/callback: een onbekende aanmelding of een fout van de server geeft 400', async () => {
+        const unknown = await request(${server}).get('/api/auth/callback?state=onbekend&code=x')
+        expect(unknown.status).toBe(400)
+        expect(unknown.body).toEqual({ error: 'unknown-login' })
+
+        // Een echte aanmelding, maar de gebruiker weigert bij de server
+        const login = await request(${server}).get('/api/auth/login')
+        const state = new URL(login.headers.location).searchParams.get('state')
+        const denied = await request(${server})
+            .get(\`/api/auth/callback?state=\${state}&error=access_denied\`)
+            .set('Cookie', \`app_oidc_state=\${state}\`)
+        expect(denied.status).toBe(400)
+        expect(denied.body).toEqual({ error: 'access_denied' })
+    })
+
+    it('GET /api/auth/logout zonder sessie: terug naar de app, de sessie-cookie gewist', async () => {
+        const response = await request(${server}).get('/api/auth/logout')
+        expect(response.status).toBe(302)
+        expect(response.headers.location).not.toContain('pasport.test')
+        expect(String(response.headers['set-cookie'])).toContain('app_session=;')
+    })
+`
+
+/** De tests van /api/auth (Express: Vitest; NestJS: de e2e-tests van Nest). */
 export const authTest = framework =>
     framework === 'express'
         ? `import request from 'supertest'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 
 describe('aanmelden (OIDC)', () => {
-    it('GET /api/auth/me zonder aanmelding: 401', async () => {
-        const response = await request(createApp()).get('/api/auth/me')
-        expect(response.status).toBe(401)
-    })
-})
+    const app = createApp()
+
+${AUTH_CASES('app')}})
 `
         : `import { Test } from '@nestjs/testing'
 import type { INestApplication } from '@nestjs/common'
@@ -473,14 +539,11 @@ describe('/api/auth (e2e)', () => {
         await app.init()
     })
 
-    it('GET /api/auth/me zonder aanmelding: 401', () => {
-        return request(app.getHttpServer()).get('/api/auth/me').expect(401)
-    })
-
     afterEach(async () => {
         await app.close()
     })
-})
+
+${AUTH_CASES('app.getHttpServer()')}})
 `
 
 // CORS met cookies: de frontend vraagt /api/auth/me met credentials
