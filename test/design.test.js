@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { CHECK_SCRIPT, designCheckStep, designStep, DESIGN_MD, STOP_HOOK, withStopHook } from '../src/design.js'
+import { CHECK_SCRIPT, designCheckStep, designStep, DESIGN_MD, STOP_HOOK, stopHook, withStopHook } from '../src/design.js'
+import { designCommand } from '../src/design-command.js'
 import { writeFiles } from '../src/files.js'
 import { intlFiles } from '../src/frontends/nextjs-intl.js'
 
@@ -140,6 +141,65 @@ test('check:design --hook: Claude stopt niet (exit 2), behalve als de hook hem a
         assert.equal(hook(JSON.stringify({ stop_hook_active: true })).status, 0)
     } finally {
         done()
+    }
+})
+
+test('projectx design: in een bestaand project (./frontend), en nog eens uitvoeren werkt het bij', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'projectx-design-cmd-'))
+    try {
+        const root = path.join(dir, 'frontend')
+        await writeFiles(root, {
+            'package.json': JSON.stringify({ name: 'frontend', dependencies: { next: '16.0.0' } }),
+            'src/components/ui/button.tsx': 'export const Button = () => null',
+            'src/app/page.tsx': 'export default () => <p className="text-blue-600">x</p>'
+        })
+        await writeFiles(dir, { '.claude/settings.json': JSON.stringify({ permissions: { allow: ['Bash(ls)'] } }) })
+        const lines = []
+        const first = await designCommand({ dir, log: line => lines.push(line) })
+        assert.equal(first.ok, false)
+        assert.match(lines.join('\n'), /verplicht in .*frontend/)
+        assert.match(lines.join('\n'), /Tailwind-kleur: text-blue-600/)
+        const settings = JSON.parse(readFileSync(path.join(dir, '.claude/settings.json'), 'utf8'))
+        assert.deepEqual(settings.permissions, { allow: ['Bash(ls)'] })
+        assert.deepEqual(settings.hooks.Stop, [STOP_HOOK])
+
+        writeFileSync(path.join(root, 'src/app/page.tsx'), 'export default () => <p className="text-accent">x</p>')
+        lines.length = 0
+        const second = await designCommand({ dir, log: line => lines.push(line) })
+        assert.equal(second.ok, true)
+        assert.match(lines.join('\n'), /bijgewerkt/)
+        assert.match(lines.join('\n'), /check:design slaagt/)
+        assert.equal(JSON.parse(readFileSync(path.join(dir, '.claude/settings.json'), 'utf8')).hooks.Stop.length, 1)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('projectx design: de frontend is de map zelf (de hook wijst dan naar scripts/ in het project)', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'projectx-design-cmd-'))
+    try {
+        await writeFiles(dir, {
+            'package.json': JSON.stringify({ name: 'app', devDependencies: { next: '16.0.0' } }),
+            'src/components/ui/button.tsx': ''
+        })
+        await designCommand({ dir, log: () => {} })
+        const settings = JSON.parse(readFileSync(path.join(dir, '.claude/settings.json'), 'utf8'))
+        assert.deepEqual(settings.hooks.Stop, [stopHook('')])
+        assert.match(settings.hooks.Stop[0].hooks[0].command, /"\$CLAUDE_PROJECT_DIR\/scripts\/check-design\.mjs" --hook$/)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+})
+
+test('projectx design: zonder Next.js of zonder ProjectX UI een duidelijke fout', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'projectx-design-cmd-'))
+    try {
+        await assert.rejects(designCommand({ dir, log: () => {} }), /Geen Next\.js-frontend gevonden/)
+        await writeFiles(dir, { 'frontend/package.json': JSON.stringify({ dependencies: { next: '16.0.0' } }) })
+        await assert.rejects(designCommand({ dir, log: () => {} }), /ProjectX UI staat niet in frontend/)
+        assert.equal(existsSync(path.join(dir, 'frontend/DESIGN.md')), false)
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
     }
 })
 

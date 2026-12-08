@@ -72,17 +72,26 @@ Elke app van ProjectX ziet er hetzelfde uit. Voor je iets aan het scherm verande
    het project laat je anders niet stoppen.
 `
 
-/** De Stop-hook van Claude Code (in .claude/settings.json van het project): check:design moet slagen. */
-export const STOP_HOOK = {
+/**
+ * De Stop-hook van Claude Code (in .claude/settings.json van het project): check:design moet slagen. `frontend` is de
+ * map van de frontend vanuit het project ('frontend', of '' als het project zelf de frontend is).
+ */
+export const stopHook = (frontend = 'frontend') => ({
     matcher: '',
-    hooks: [{ type: 'command', command: `node "$CLAUDE_PROJECT_DIR/frontend/${CHECK_SCRIPT}" --hook` }]
-}
+    hooks: [
+        {
+            type: 'command',
+            command: `node "$CLAUDE_PROJECT_DIR/${frontend ? `${frontend}/` : ''}${CHECK_SCRIPT}" --hook`
+        }
+    ]
+})
+export const STOP_HOOK = stopHook()
 
 /** Voegt de Stop-hook toe aan een bestaande settings.json (of maakt er een), zonder iets anders te veranderen. */
-export function withStopHook(settings = {}) {
+export function withStopHook(settings = {}, hook = STOP_HOOK) {
     const stop = settings.hooks?.Stop ?? []
-    const present = stop.some(entry => entry.hooks?.some(hook => hook.command?.includes(CHECK_SCRIPT)))
-    return present ? settings : { ...settings, hooks: { ...settings.hooks, Stop: [...stop, STOP_HOOK] } }
+    const present = stop.some(entry => entry.hooks?.some(item => item.command?.includes(CHECK_SCRIPT)))
+    return present ? settings : { ...settings, hooks: { ...settings.hooks, Stop: [...stop, hook] } }
 }
 
 async function readJson(file, fallback) {
@@ -101,8 +110,9 @@ export function designStep({ root, projectDir }) {
             })
             await addScripts(root, { 'check:design': CHECK_COMMAND })
             const settingsFile = path.join(projectDir, '.claude', 'settings.json')
+            const hook = stopHook(path.relative(projectDir, root).replaceAll('\\', '/'))
             await fs.mkdir(path.dirname(settingsFile), { recursive: true })
-            await fs.writeFile(settingsFile, JSON.stringify(withStopHook(await readJson(settingsFile, {})), null, 2) + '\n')
+            await fs.writeFile(settingsFile, JSON.stringify(withStopHook(await readJson(settingsFile, {}), hook), null, 2) + '\n')
         }
     }
 }
