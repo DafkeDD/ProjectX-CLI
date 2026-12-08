@@ -66,9 +66,7 @@ export function starterCss({ module = false } = {}) {
     border: 1px solid var(--border);
     border-radius: 1.25rem;
     background: var(--surface);
-    box-shadow:
-        0 1px 2px rgb(0 0 0 / 0.04),
-        0 12px 32px -12px rgb(0 0 0 / 0.12);
+    box-shadow: var(--sh-md, 0 1px 2px rgb(0 0 0 / 0.04), 0 12px 32px -12px rgb(0 0 0 / 0.12));
 }
 
 .logo {
@@ -179,11 +177,11 @@ ${root(":root[data-theme='dark']")} .moon {
 }
 
 .backend[data-state='ok'] .dot {
-    background: #16a34a;
+    background: var(--green, #16a34a);
 }
 
 .backend[data-state='down'] .dot {
-    background: #dc2626;
+    background: var(--red, #dc2626);
 }
 
 .buttons {

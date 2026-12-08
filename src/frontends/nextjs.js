@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { designCheckStep, designStep } from '../design.js'
 import { devCheckStep } from '../devcheck.js'
 import { playwrightSteps } from '../playwright.js'
 import { prettierSteps } from '../prettier.js'
@@ -95,7 +96,9 @@ export const nextjs = {
                 : []),
             // Altijd vier talen (EN, NL, FR, DE), zoals de UI-website, en de startpagina in de gekozen stijl (licht en donker)
             timed(intlStep({ root, tailwind, ui: answers.ui, palette: answers.palette, backend, exec }), 10),
-            ...(answers.ui ? [timed(uiStep({ root, tailwind, exec, fetch }), 35)] : []),
+            ...(answers.ui
+                ? [timed(uiStep({ root, tailwind, exec, fetch }), 35), timed(designStep({ root, projectDir }), 1)]
+                : []),
             timed(playwright.install, 30),
             timed(prettier.install, 10),
             // Alles wat hierboven gemaakt werd in de stijl van Prettier
@@ -110,6 +113,8 @@ export const nextjs = {
                 }),
                 20
             ),
+            // Met ProjectX UI: de nieuwe app volgt zelf het verplichte design (DESIGN.md)
+            ...(answers.ui ? [timed(designCheckStep({ root, exec }), 2)] : []),
             // Altijd als laatste: de app test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
             timed(playwright.selftest, 70)
         ]
@@ -121,7 +126,8 @@ export const nextjs = {
         'Talen: EN, NL, FR, DE (next-intl)',
         'Prettier: ingesteld',
         'Playwright: npm run test:e2e (screenshots in e2e/screenshots)',
-        `ProjectX UI: ${answers.ui ? 'alle componenten in src/components/ui' : 'niet geïnstalleerd'}`
+        `ProjectX UI: ${answers.ui ? 'alle componenten in src/components/ui' : 'niet geïnstalleerd'}`,
+        ...(answers.ui ? ['Design: verplicht (DESIGN.md, npm run check:design, Claude stopt niet zolang het faalt)'] : [])
     ],
 
     next: [`cd ${DIR}`, 'npm run dev', 'open http://localhost:3000']
