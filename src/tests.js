@@ -100,6 +100,26 @@ async function addStopHook(projectDir, hook) {
     )
 }
 
+/**
+ * Eén commando voor alles: npm test in de hoofdmap draait scripts/test-all.mjs (check:api, build en de tests van de
+ * backend, dan check:tests, check:design en de Playwright-tests van de frontend) en zegt op het einde wat slaagde.
+ */
+export const TEST_ALL_SCRIPT = 'scripts/test-all.mjs'
+export const TEST_ALL_COMMAND = 'node scripts/test-all.mjs'
+const TEST_ALL_SOURCE = new URL('./tests/test-all.mjs', import.meta.url)
+
+/** De hoofdmap krijgt scripts/test-all.mjs en een package.json met npm test (een bestaand test-script blijft). */
+export async function writeTestAll(projectDir) {
+    await writeFiles(projectDir, { [TEST_ALL_SCRIPT]: await fs.readFile(TEST_ALL_SOURCE, 'utf8') })
+    const file = path.join(projectDir, 'package.json')
+    const pkg = await readJson(file, {
+        name: path.basename(projectDir).toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'project',
+        private: true
+    })
+    pkg.scripts = { test: TEST_ALL_COMMAND, ...(pkg.scripts ?? {}) }
+    await fs.writeFile(file, JSON.stringify(pkg, null, 4) + '\n')
+}
+
 const relativeDir = (projectDir, root) => path.relative(projectDir, root).replaceAll('\\', '/')
 
 /** De regel, de skill, het script, npm run check:tests en de hook. root = ./frontend, projectDir = het project. */
@@ -111,6 +131,7 @@ export async function writeTestsRule({ root, projectDir = path.dirname(root) }) 
     })
     await addScripts(root, { 'check:tests': TESTS_COMMAND })
     await addStopHook(projectDir, testsStopHook(relativeDir(projectDir, root)))
+    await writeTestAll(projectDir)
 }
 
 /**
@@ -192,6 +213,7 @@ export async function writeApiRule({ root, projectDir = path.dirname(root) }) {
     })
     await addScripts(root, { 'check:api': API_COMMAND })
     await addStopHook(projectDir, apiStopHook(relativeDir(projectDir, root)))
+    await writeTestAll(projectDir)
 }
 
 /** De stap voor een backend: de regel schrijven en npm run check:api (faalt bij een endpoint zonder test). */

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { writeFiles } from '../src/files.js'
@@ -9,7 +9,7 @@ import { EXPRESS_FILES, expressDatabaseFiles } from '../src/backends/express.js'
 import { NEST_FILES } from '../src/backends/nestjs.js'
 import { NEST_DATABASE_FILES } from '../src/databases/postgres-files.js'
 import { oidcBackendStep } from '../src/oidc.js'
-import { API_SCRIPT, API_TESTS_MD, apiStopHook, testsStopHook, withTestsStopHook, writeApiRule, writeTestsRule } from '../src/tests.js'
+import { API_SCRIPT, API_TESTS_MD, TEST_ALL_SCRIPT, apiStopHook, testsStopHook, withTestsStopHook, writeApiRule, writeTestAll, writeTestsRule } from '../src/tests.js'
 
 // Wat `nest new` zelf maakt (de CLI zet er zijn eigen bestanden bovenop)
 const NEST_NEW = {
@@ -169,5 +169,40 @@ test('check:api --hook (de Stop-hook van Claude Code): exit 2 met de fouten, en 
     } finally {
         bad.done()
         good.done()
+    }
+})
+
+test('npm test in de hoofdmap: alles van backend en frontend, met een overzicht op het einde', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'projectx-all-'))
+    const ok = 'node -e "process.exit(0)"'
+    const fail = 'node -e "process.exit(1)"'
+    try {
+        await writeFiles(dir, {
+            'backend/package.json': JSON.stringify({ scripts: { 'check:api': ok, build: ok, test: fail, lint: fail } }),
+            'frontend/package.json': JSON.stringify({ scripts: { 'check:tests': ok, 'test:e2e': ok } })
+        })
+        await writeTestAll(dir)
+        const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'))
+        assert.equal(pkg.scripts.test, 'node scripts/test-all.mjs')
+        assert.equal(pkg.private, true)
+
+        const run = (...args) => spawnSync(process.execPath, [path.join(dir, TEST_ALL_SCRIPT), ...args], { encoding: 'utf8' })
+        const all = run()
+        assert.equal(all.status, 1)
+        for (const line of ['✓ backend: npm run check:api', '✓ backend: npm run build', '✗ backend: npm run test', '✓ frontend: npm run check:tests', '✓ frontend: npm run test:e2e'])
+            assert.ok(all.stdout.includes(line), line)
+        assert.doesNotMatch(all.stdout, /lint/)
+        assert.match(all.stdout, /1 van de 5 faalden/)
+
+        const frontend = run('frontend')
+        assert.equal(frontend.status, 0)
+        assert.match(frontend.stdout, /Alles groen \(2 stappen\)/)
+
+        // Een eigen test-script in de hoofdmap blijft staan
+        writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'x', scripts: { test: 'eigen' } }))
+        await writeTestAll(dir)
+        assert.equal(JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8')).scripts.test, 'eigen')
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
     }
 })
