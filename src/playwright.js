@@ -4,6 +4,7 @@ import path from 'node:path'
 import { addScripts, removeEmptyCache, writeFiles } from './files.js'
 import { API_URL } from './backends/index.js'
 import { LOCALES } from './frontends/nextjs-intl.js'
+import { writeTestsRule } from './tests.js'
 
 /**
  * Playwright, altijd en zonder vraag: de app test zelf of alles er staat (in elke taal) en of het er goed uitziet.
@@ -145,6 +146,30 @@ test('de knop licht/donker wisselt en onthoudt de keuze', async ({ page }, testI
 })
 `
 
+/** Met een backend: het account rechtsboven (de backend nagebootst: niet aangemeld, en aangemeld). */
+const ACCOUNT_TESTS = `
+test('niet aangemeld: de knop Aanmelden gaat naar de backend', async ({ page }) => {
+    await page.route('**/api/auth/me', route => route.fulfill({ status: 401, json: { error: 'not-signed-in' } }))
+    await page.goto('/')
+    const signIn = page.getByTestId('account-sign-in')
+    await expect(signIn).toBeVisible()
+    await expect(signIn).toHaveAttribute('href', new RegExp('/api/auth/login$'))
+})
+
+test('aangemeld: het menu rechtsboven toont wie, opent Instellingen, en afmelden gaat naar de backend', async ({ page }) => {
+    await page.route('**/api/auth/me', route =>
+        route.fulfill({ json: { name: 'Jan Specimen', email: 'jan@example.test' } })
+    )
+    await page.goto('/')
+    await expect(page.getByTestId('account-sign-in')).toHaveCount(0)
+    await page.getByTestId('account').click()
+    await expect(page.getByTestId('account-email')).toHaveText('jan@example.test')
+    await expect(page.getByTestId('account-sign-out')).toHaveAttribute('href', new RegExp('/api/auth/logout$'))
+    await page.getByTestId('account-settings').click()
+    await expect(page.getByTestId('settings-dialog')).toBeVisible()
+})
+`
+
 /**
  * De schil van de Next.js-app (ProjectX UI): Instellingen (taal, stijl, licht/donker), de zijbalk en het belletje.
  * Elke knop heeft een test.
@@ -257,7 +282,62 @@ test('het belletje opent de meldingen (nog leeg)', async ({ page }) => {
     await expect(page.getByTestId('notifications-empty')).toBeVisible()
     await expect(page.getByTestId('notifications-count')).toHaveCount(0)
 })
-`
+
+test('het belletje met meldingen: het aantal, alles gelezen, en een klik opent de melding', async ({ page }) => {
+    await page.goto('/')
+    // Twee meldingen, zoals notify() uit src/lib/notifications.ts ze stuurt (opnieuw tot React geladen is)
+    const count = page.getByTestId('notifications-count')
+    await expect(async () => {
+        await page.evaluate(() => {
+            for (const id of ['een', 'twee'])
+                window.dispatchEvent(
+                    new CustomEvent('app:notification', {
+                        detail: { id, title: 'Melding ' + id, createdAt: new Date().toISOString(), read: false, href: '/' }
+                    })
+                )
+        })
+        await expect(count).toHaveText('2', { timeout: 1000 })
+    }).toPass()
+    await page.getByTestId('notifications-bell').click()
+    await expect(page.getByTestId('notification')).toHaveCount(2)
+    await page.getByTestId('notifications-read-all').click()
+    await expect(count).toHaveCount(0)
+    await expect(page.getByTestId('notifications-read-all')).toHaveCount(0)
+    await page.getByTestId('notification').first().click()
+    await expect(page.getByTestId('notifications-panel')).toBeHidden()
+})
+
+test('de zijbalk: elke pagina in het menu opent, met haar titel in de bovenbalk', async ({ page }, testInfo) => {
+    await page.goto('/')
+    const links = page.getByTestId('sidebar').locator('[data-testid^="nav-"]')
+    const total = await links.count()
+    expect(total).toBeGreaterThan(0)
+    for (let i = 0; i < total; i++) {
+        const link = links.nth(i)
+        // Op een gsm is de zijbalk een menu: eerst openen
+        if (testInfo.project.name === 'mobile')
+            await expect(async () => {
+                await page.getByRole('button', { name: 'Menu openen' }).click()
+                await expect(link).toBeInViewport({ timeout: 1000 })
+            }).toPass()
+        const href = (await link.getAttribute('href')) ?? ''
+        const label = (await link.innerText()).trim()
+        await link.click()
+        await expect(page).toHaveURL(url => url.pathname === new URL(href, url).pathname)
+        await expect(page.getByTestId('topbar-title')).toHaveText(label)
+    }
+})
+
+test('de knoppen op de startpagina: de documentatie en GitHub, in een nieuw tabblad', async ({ page }) => {
+    await page.goto('/')
+    for (const id of ['home-docs', 'home-github']) {
+        const link = page.getByTestId(id)
+        await expect(link).toBeVisible()
+        await expect(link).toHaveAttribute('href', new RegExp('^https://'))
+        await expect(link).toHaveAttribute('target', '_blank')
+    }
+})
+${backend ? ACCOUNT_TESTS : ''}`
 
 /** De test van de Next.js-app (TypeScript, de teksten komen uit messages/*.json). */
 export const nextSpec = ({ backend = false } = {}) => `import { expect, test, type Page } from '@playwright/test'
@@ -285,13 +365,31 @@ for (const locale of LOCALES) {
 }
 ${shellTests(backend)}`
 
+/** De knoppen op de startpagina van de HTML-site. */
+const HTML_BUTTONS_TEST = `
+test('de knoppen op de startpagina: Klik mij groet, de link gaat naar de documentatie', async ({ page }) => {
+    await page.addInitScript(() => localStorage.setItem('locale', 'nl'))
+    await page.goto('/')
+    let message = ''
+    page.once('dialog', dialog => {
+        message = dialog.message()
+        void dialog.accept()
+    })
+    await page.getByTestId('home-hello').click()
+    await expect.poll(() => message).toBe(MESSAGES.nl.hello)
+    const docs = page.getByTestId('home-docs')
+    await expect(docs).toHaveAttribute('href', new RegExp('^https://'))
+    await expect(docs).toHaveAttribute('target', '_blank')
+})
+`
+
 /** De test van de HTML-site (JavaScript; de verwachte teksten staan erin, dezelfde als in js/i18n.js). */
 export const htmlSpec = (messages, { backend = false } = {}) => `import { expect, test } from '@playwright/test'
 
 // De verwachte teksten (dezelfde als in js/i18n.js)
 const MESSAGES = ${JSON.stringify(
     Object.fromEntries(
-        Object.entries(messages).map(([locale, value]) => [locale, { title: value.home.title, button: value.home.button }])
+        Object.entries(messages).map(([locale, value]) => [locale, { title: value.home.title, button: value.home.button, hello: value.home.hello }])
     ),
     null,
     4
@@ -315,7 +413,7 @@ for (const locale of LOCALES) {
         await expect(page).toHaveScreenshot(\`\${locale}.png\`, { fullPage: true })
     })
 }
-${switcherTest('MESSAGES.de.title')}${paletteTest}${themeTest(backend)}`
+${switcherTest('MESSAGES.de.title')}${paletteTest}${themeTest(backend)}${HTML_BUTTONS_TEST}`
 
 /** Een kleine webserver zonder pakketten voor de HTML-site (Playwright heeft een http-adres nodig). */
 export const SERVE = `// Serveert deze map op http://localhost:${E2E_PORT} (voor Playwright), of op de poort die je meegeeft
@@ -396,7 +494,13 @@ export function playwrightSteps({ root, frontend, messages, backend = false, exe
                     'test:e2e': 'playwright test',
                     'test:e2e:update': 'playwright test --update-snapshots'
                 })
+                // Verplicht: elke knop heeft een test (TESTS.md, npm run check:tests, de Stop-hook voor Claude)
+                await writeTestsRule({ root })
             }
+        },
+        check: {
+            title: 'Elke knop heeft een test (npm run check:tests)',
+            run: () => exec('npm', ['run', 'check:tests'], { cwd: root })
         },
         selftest: {
             title: 'Zelftest: elke taal, desktop en gsm, met screenshots',

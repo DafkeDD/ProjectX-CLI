@@ -134,7 +134,9 @@ export const APP_NAV: { href: string; icon: IconName; label: string }[] = [
 
 const NOTIFICATIONS_TS = `'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+
+const EVENT = 'app:notification'
 
 /** Eén melding in het belletje. De tekst staat al in de juiste taal (maak hem met useTranslations). */
 export interface AppNotification {
@@ -149,11 +151,34 @@ export interface AppNotification {
 }
 
 /**
+ * Een melding in het belletje zetten, van overal in de app (bv. na een geslaagde actie). De tests gebruiken hetzelfde
+ * event (app:notification), zodat het belletje met meldingen getest is.
+ */
+export function notify(notification: Pick<AppNotification, 'title'> & Partial<AppNotification>) {
+    const detail: AppNotification = {
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        read: false,
+        ...notification
+    }
+    window.dispatchEvent(new CustomEvent(EVENT, { detail }))
+}
+
+/**
  * De meldingen van het belletje. Nog leeg: koppel hier je eigen bron (bv. GET /api/notifications van je backend) en
- * zet ze in de state. Het belletje toont het aantal ongelezen en de lijst; markRead en markAllRead zetten ze op gelezen.
+ * zet ze in de state, of roep notify() op. Het belletje toont het aantal ongelezen en de lijst; markRead en markAllRead
+ * zetten ze op gelezen.
  */
 export function useNotifications() {
     const [items, setItems] = useState<AppNotification[]>([])
+    useEffect(() => {
+        const add = (event: Event) => {
+            const item = (event as CustomEvent<AppNotification>).detail
+            setItems(current => (current.some(other => other.id === item.id) ? current : [item, ...current]))
+        }
+        window.addEventListener(EVENT, add)
+        return () => window.removeEventListener(EVENT, add)
+    }, [])
     const markRead = useCallback(
         (id: string) => setItems(current => current.map(item => (item.id === id ? { ...item, read: true } : item))),
         []
@@ -628,7 +653,7 @@ export function NotificationBell() {
                 <div className={styles.panelHead}>
                     <span>{t('title')}</span>
                     {unread > 0 && (
-                        <Button variant='link' size='sm' onClick={markAllRead}>
+                        <Button variant='link' size='sm' onClick={markAllRead} data-testid='notifications-read-all'>
                             {t('markAllRead')}
                         </Button>
                     )}
@@ -676,10 +701,44 @@ function TimeAgo({ date }: { date: string }) {
 }
 `
 
-/** Het account rechtsboven. Met een backend vraagt het /api/auth/me (aanmelden via OIDC); anders alleen Instellingen. */
-const accountTsx = ({ backend }) => `'use client'
+/** Zonder backend is er niemand aangemeld: rechtsboven alleen Instellingen. */
+const ACCOUNT_LOCAL_TSX = `'use client'
 
-import { ${backend ? 'useEffect, ' : ''}useState } from 'react'
+import { useState } from 'react'
+import { useTranslations } from 'next-intl'
+import { Icon } from '@/components/ui/icon'
+import { SettingsDialog } from './settings-dialog'
+import styles from './app-frame.module.css'
+
+/**
+ * Rechtsboven: Instellingen (thema, stijl en taal). Zonder backend is er (nog) geen aanmelden; voeg je er een toe,
+ * zet dan hier wie aangemeld is (naam en e-mail) met afmelden, zoals in Pasport.
+ */
+export function AccountMenu() {
+    const t = useTranslations('app')
+    const [settingsOpen, setSettingsOpen] = useState(false)
+    return (
+        <>
+            <button
+                type='button'
+                className={styles.iconButton}
+                aria-label={t('settings.open')}
+                title={t('settings.open')}
+                onClick={() => setSettingsOpen(true)}
+                data-testid='settings-open'
+            >
+                <Icon name='settings' size={19} />
+            </button>
+            <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+        </>
+    )
+}
+`
+
+/** Met een backend: wie aangemeld is (GET /api/auth/me, aanmelden via OIDC), met Instellingen en afmelden. */
+const ACCOUNT_BACKEND_TSX = `'use client'
+
+import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
 import { Avatar } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -691,7 +750,8 @@ import {
     DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Icon } from '@/components/ui/icon'
-${backend ? "import { API_URL } from '@/lib/api'\n" : ''}import { SettingsDialog } from './settings-dialog'
+import { API_URL } from '@/lib/api'
+import { SettingsDialog } from './settings-dialog'
 import styles from './app-frame.module.css'
 
 interface Me {
@@ -699,31 +759,18 @@ interface Me {
     email?: string
 }
 
-${
-    backend
-        ? `const SIGN_IN = API_URL + '/api/auth/login'
+const SIGN_IN = API_URL + '/api/auth/login'
 const SIGN_OUT = API_URL + '/api/auth/logout'
 
 /**
  * Rechtsboven: wie aangemeld is (naam en e-mail) met Instellingen en afmelden, zoals in Pasport. De backend weet wie
  * er aangemeld is (GET /api/auth/me): 401 = niet aangemeld (een knop Aanmelden); kent de backend geen aanmelden, dan
  * alleen Instellingen.
- */`
-        : `// Zonder backend is er (nog) geen aanmelden: zet hier het adres van je login als je er een toevoegt
-const SIGN_IN = '/'
-const SIGN_OUT = '/'
-
-/**
- * Rechtsboven: wie aangemeld is (naam en e-mail) met Instellingen en afmelden, zoals in Pasport. Zonder backend is er
- * niemand aangemeld: dan alleen Instellingen.
- */`
-}
+ */
 export function AccountMenu() {
     const t = useTranslations('app')
     const [settingsOpen, setSettingsOpen] = useState(false)
-${
-    backend
-        ? `    const [me, setMe] = useState<Me | null>(null)
+    const [me, setMe] = useState<Me | null>(null)
     const [signedOut, setSignedOut] = useState(false)
 
     useEffect(() => {
@@ -739,11 +786,7 @@ ${
             active = false
         }
     }, [])
-`
-        : `    const [me] = useState<Me | null>(null)
-    const [signedOut] = useState(false)
-`
-}
+
     const settings = <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
 
     if (!me)
@@ -791,7 +834,7 @@ ${
                     <DropdownMenuItem
                         icon={<Icon name='settings' />}
                         onClick={() => setSettingsOpen(true)}
-                        data-testid='settings-open'
+                        data-testid='account-settings'
                     >
                         {t('settings.open')}
                     </DropdownMenuItem>
@@ -806,6 +849,9 @@ ${
     )
 }
 `
+
+/** Het account rechtsboven. Met een backend vraagt het /api/auth/me (aanmelden via OIDC); anders alleen Instellingen. */
+const accountTsx = ({ backend }) => (backend ? ACCOUNT_BACKEND_TSX : ACCOUNT_LOCAL_TSX)
 
 const SETTINGS_TSX = `'use client'
 
@@ -1020,12 +1066,12 @@ export default function Home({ params }: { params: Promise<{ locale: string }> }
                         : ''
                 }
                     <div className={styles.buttons}>
-                        <Button asChild icon={<Icon name='externalLink' />}>
+                        <Button asChild icon={<Icon name='externalLink' />} data-testid='home-docs'>
                             <a href='https://nextjs.org/docs' target='_blank' rel='noreferrer'>
                                 {t('docs')}
                             </a>
                         </Button>
-                        <Button variant='secondary' asChild>
+                        <Button variant='secondary' asChild data-testid='home-github'>
                             <a href='${GITHUB_URL}' target='_blank' rel='noreferrer'>
                                 {t('github')}
                             </a>

@@ -83,8 +83,8 @@ ${
         : ''
 }
                 <div class="buttons">
-                    <button id="hello" type="button" class="primary" data-i18n="home.button">Klik mij</button>
-                    <a class="secondary" href="https://developer.mozilla.org/" target="_blank" rel="noreferrer" data-i18n="home.docs"></a>
+                    <button id="hello" type="button" class="primary" data-i18n="home.button" data-testid="home-hello">Klik mij</button>
+                    <a class="secondary" href="https://developer.mozilla.org/" target="_blank" rel="noreferrer" data-i18n="home.docs" data-testid="home-docs"></a>
                 </div>
             </main>
             <footer class="footer" data-i18n="home.footer"></footer>
@@ -250,6 +250,8 @@ export const html = {
                 ? [{ seconds: 3, title: 'CSS bouwen (css/style.css)', run: () => exec('npm', ['run', 'build'], { cwd: root }) }]
                 : []),
             // Altijd als laatste: de site test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
+            // Verplicht: alles wat je kan aanklikken of invullen heeft een Playwright-test (TESTS.md)
+            timed(playwright.check, 1),
             timed(playwright.selftest, 20)
         ]
     },

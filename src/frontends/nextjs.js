@@ -115,6 +115,8 @@ export const nextjs = {
             ),
             // Met ProjectX UI: de nieuwe app volgt zelf het verplichte design (DESIGN.md)
             ...(answers.ui ? [timed(designCheckStep({ root, exec }), 2)] : []),
+            // Verplicht: alles wat je kan aanklikken of invullen heeft een Playwright-test (TESTS.md)
+            timed(playwright.check, 1),
             // Altijd als laatste: de app test zichzelf (elke taal, desktop en gsm) en maakt de eerste screenshots
             timed(playwright.selftest, 70)
         ]

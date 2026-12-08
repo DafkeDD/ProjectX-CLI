@@ -39,6 +39,7 @@ test('de stap roept npx create-next-app aan in de projectmap', async () => {
                 'Prettier installeren en instellen',
                 'Alles formatteren met Prettier',
                 'Controle: npm run dev zonder fouten (ook in de browser)',
+                'Elke knop heeft een test (npm run check:tests)',
                 'Zelftest: elke taal, desktop en gsm, met screenshots'
             ]
         )
@@ -91,6 +92,7 @@ test('met Tailwind komen alle Tailwind-pakketten daarna op @latest', async () =>
                 'npx playwright install chromium',
                 'npm install --save-dev prettier@latest prettier-plugin-tailwindcss@latest',
                 'npm run format',
+                'npm run check:tests',
                 'npx playwright test --update-snapshots=missing'
             ]
         )
