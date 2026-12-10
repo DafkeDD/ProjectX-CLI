@@ -258,22 +258,6 @@ const FRAME_CSS = `/* De schil van de app: alleen tokens (var(--...)), zodat lic
     color: var(--text);
 }
 
-.count {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
-    display: grid;
-    place-items: center;
-    border-radius: 999px;
-    background: var(--red);
-    color: var(--accent-fg);
-    font-size: 10px;
-    font-weight: 700;
-    line-height: 1;
-}
 
 .panel {
     width: 344px;
@@ -344,6 +328,64 @@ const FRAME_CSS = `/* De schil van de app: alleen tokens (var(--...)), zodat lic
 .itemTime {
     font-size: 11.5px;
     color: var(--text-3);
+}
+
+/* De bel van ProjectX UI zonder rand of vlak, zoals de andere knoppen in de bovenbalk */
+.bell {
+    border-color: transparent;
+    background: transparent;
+    color: var(--text-2);
+}
+
+.bell:hover {
+    background: var(--surface-3);
+    color: var(--text);
+}
+
+/* Het account rechtsboven: naam en e-mail, de avatar en een pijltje (op een gsm alleen de avatar) */
+.user {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 6px 4px 8px;
+    border: 0;
+    border-radius: var(--r-md, 10px);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+}
+
+.user:hover {
+    background: var(--surface-3);
+}
+
+.userText {
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+    min-width: 0;
+}
+
+.userName {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.userEmail {
+    font-size: 12px;
+    color: var(--text-3);
+}
+
+.userChevron {
+    color: var(--text-3);
+}
+
+@media (max-width: 640px) {
+    .userText,
+    .userChevron {
+        display: none;
+    }
 }
 
 .who {
@@ -467,7 +509,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
     return (
         <AppShell collapsed={collapsed} onCollapsedChange={collapse}>
             <CloseMenuOnNavigate />
-            <Sidebar hideCollapse data-testid='sidebar'>
+            <Sidebar hideCollapse tooltipTone='accent' data-testid='sidebar'>
                 <SidebarBrand logo={<Icon name='layers' />} name={t('name')} />
                 <SidebarNav>
                     {APP_NAV.map(item => (
@@ -615,6 +657,7 @@ import { useFormatter, useNow, useTranslations } from 'next-intl'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty-state'
 import { Icon } from '@/components/ui/icon'
+import { NotificationBell as Bell } from '@/components/ui/notification-bell'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useRouter } from '@/i18n/navigation'
 import { type AppNotification, useNotifications } from '@/lib/notifications'
@@ -636,18 +679,18 @@ export function NotificationBell() {
 
     return (
         <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger
-                className={styles.iconButton}
-                aria-label={unread ? t('unread', { count: unread }) : t('title')}
-                title={t('title')}
-                data-testid='notifications-bell'
-            >
-                <Icon name='bell' size={19} />
-                {unread > 0 && (
-                    <span className={styles.count} data-testid='notifications-count'>
-                        {unread > 9 ? '9+' : unread}
-                    </span>
-                )}
+            {/* De bel van ProjectX UI (maat xs, zonder rand): het rode bolletje toont het aantal, tot 9+ */}
+            <PopoverTrigger asChild>
+                <Bell
+                    size='xs'
+                    count={unread}
+                    max={9}
+                    className={styles.bell}
+                    aria-label={unread ? t('unread', { count: unread }) : t('title')}
+                    title={t('title')}
+                    data-unread={unread}
+                    data-testid='notifications-bell'
+                />
             </PopoverTrigger>
             <PopoverContent align='end' flush className={styles.panel} data-testid='notifications-panel'>
                 <div className={styles.panelHead}>
@@ -815,8 +858,14 @@ export function AccountMenu() {
     return (
         <>
             <DropdownMenu>
-                <DropdownMenuTrigger className={styles.iconButton} aria-label={t('account.menu')} data-testid='account'>
-                    <Avatar name={name} size={32} />
+                <DropdownMenuTrigger className={styles.user} data-testid='account'>
+                    <span className={styles.userText}>
+                        <span className={styles.userName}>{name}</span>
+                        {me.email && me.email !== name && <span className={styles.userEmail}>{me.email}</span>}
+                    </span>
+                    <span className='sr-only'>{t('account.menu')}</span>
+                    <Avatar name={name} size={34} />
+                    <Icon name='chevronDown' size={15} className={styles.userChevron} />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align='end' minWidth={240}>
                     <div className={styles.who}>

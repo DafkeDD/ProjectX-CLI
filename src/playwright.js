@@ -280,13 +280,13 @@ test('het belletje opent de meldingen (nog leeg)', async ({ page }) => {
         await expect(page.getByTestId('notifications-panel')).toBeVisible({ timeout: 1000 })
     }).toPass()
     await expect(page.getByTestId('notifications-empty')).toBeVisible()
-    await expect(page.getByTestId('notifications-count')).toHaveCount(0)
+    await expect(page.getByTestId('notifications-bell')).toHaveAttribute('data-unread', '0')
 })
 
 test('het belletje met meldingen: het aantal, alles gelezen, en een klik opent de melding', async ({ page }) => {
     await page.goto('/')
     // Twee meldingen, zoals notify() uit src/lib/notifications.ts ze stuurt (opnieuw tot React geladen is)
-    const count = page.getByTestId('notifications-count')
+    const bell = page.getByTestId('notifications-bell')
     await expect(async () => {
         await page.evaluate(() => {
             for (const id of ['een', 'twee'])
@@ -296,12 +296,12 @@ test('het belletje met meldingen: het aantal, alles gelezen, en een klik opent d
                     })
                 )
         })
-        await expect(count).toHaveText('2', { timeout: 1000 })
+        await expect(bell).toHaveAttribute('data-unread', '2', { timeout: 1000 })
     }).toPass()
     await page.getByTestId('notifications-bell').click()
     await expect(page.getByTestId('notification')).toHaveCount(2)
     await page.getByTestId('notifications-read-all').click()
-    await expect(count).toHaveCount(0)
+    await expect(bell).toHaveAttribute('data-unread', '0')
     await expect(page.getByTestId('notifications-read-all')).toHaveCount(0)
     await page.getByTestId('notification').first().click()
     await expect(page.getByTestId('notifications-panel')).toBeHidden()

@@ -121,3 +121,17 @@ test('met NestJS: eerst de backend, dan de frontend (gekoppeld); startregels voo
     assert.ok(lines.some(line => line.includes('Starten (NestJS, eigen terminal)')))
     assert.ok(lines.some(line => line.includes('npm run dev')))
 })
+
+test('de schil zoals Pasport: accent-tooltips bij een ingeklapte zijbalk, de bel van ProjectX UI (xs), het account met naam en e-mail', async () => {
+    const { shellFiles } = await import('../src/frontends/nextjs-shell.js')
+    const files = shellFiles({ backend: true })
+    assert.match(files['src/components/app/app-frame.tsx'], /<Sidebar hideCollapse tooltipTone='accent'/)
+    const bell = files['src/components/app/notification-bell.tsx']
+    assert.match(bell, /from '@\/components\/ui\/notification-bell'/)
+    assert.match(bell, /size='xs'/)
+    assert.match(bell, /data-unread=\{unread\}/)
+    const account = files['src/components/app/account-menu.tsx']
+    assert.match(account, /styles\.userName/)
+    assert.match(account, /styles\.userEmail/)
+    assert.match(account, /name='chevronDown'/)
+})
