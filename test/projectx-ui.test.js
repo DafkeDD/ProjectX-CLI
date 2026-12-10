@@ -106,3 +106,19 @@ test('de stap: config, init, add --all (npm 12: --allow-remote), tailwind-merge 
         rmSync(root, { recursive: true, force: true })
     }
 })
+
+test('PROJECTX_UI_TGZ: een eigen build van ProjectX UI in plaats van de laatste release (zonder GitHub te vragen)', async () => {
+    const before = process.env.PROJECTX_UI_TGZ
+    process.env.PROJECTX_UI_TGZ = 'C:/build/projectx-ui-0.5.0.tgz'
+    try {
+        const pkg = await latestUiPackage({
+            fetch: () => {
+                throw new Error('GitHub hoort niet gevraagd te worden')
+            }
+        })
+        assert.deepEqual(pkg, { url: 'file:C:/build/projectx-ui-0.5.0.tgz', version: 'lokaal' })
+    } finally {
+        if (before === undefined) delete process.env.PROJECTX_UI_TGZ
+        else process.env.PROJECTX_UI_TGZ = before
+    }
+})

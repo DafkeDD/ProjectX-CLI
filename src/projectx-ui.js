@@ -39,6 +39,8 @@ export const askUi = async prompts =>
 
 /** De downloadlink van de CLI in de laatste release van ProjectX UI. */
 export async function latestUiPackage({ fetch = globalThis.fetch } = {}) {
+    // Testen met een eigen build van ProjectX UI (npm pack in packages/cli, met de registry erbij): PROJECTX_UI_TGZ=<pad>
+    if (process.env.PROJECTX_UI_TGZ) return { url: 'file:' + process.env.PROJECTX_UI_TGZ, version: 'lokaal' }
     const response = await fetch(`https://api.github.com/repos/${UI_REPO}/releases/latest`, {
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'projectx-cli' }
     })
