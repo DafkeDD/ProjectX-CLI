@@ -7,7 +7,7 @@ import { askDatabase, databases } from './databases/index.js'
 import { askPush, pushSteps, repoUrl } from './github.js'
 import { PORT as BACKEND_PORT } from './backends/nestjs.js'
 import { askOidc, oidcSummary, pasportNext, pasportSteps } from './oidc.js'
-import { askTerraform, terraformSteps, terraformSummary } from './terraform.js'
+import { askTerraform, terraformNext, terraformSteps, terraformSummary } from './terraform.js'
 import { runSteps } from './progress.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -65,7 +65,7 @@ export async function main({
     // Aanmelden (OIDC): een nieuwe Pasport, aansluiten op een bestaande OIDC-server, of niets
     const oidc = await oidcApi.askOidc({ projectDir, prompts, log, backend: !!backend, backendPort: BACKEND_PORT })
 
-    // Terraform (Docker): ja of nee (bij ja: vrije poorten op deze pc). Het skelet wordt aangevuld met wat je hierboven koos
+    // Terraform: waar deployen (Docker, Google Cloud, AWS, Azure) of niet. Het skelet wordt aangevuld met wat je koos
     const terraform = await terraformApi.askTerraform({ projectDir, prompts })
 
     // Pushen: nu enkel GitHub, met een naam die je zelf invult (er gebeurt nog niets op GitHub)
@@ -85,6 +85,7 @@ export async function main({
                   frontendAnswers: answers,
                   backend: backend?.id ?? null,
                   database,
+                  target: terraform.target,
                   ports: terraform
               })
             : [])
@@ -110,7 +111,7 @@ export async function main({
     }
     if (terraform) {
         for (const line of terraformSummary(terraform, { backend: !!backend })) log(`${pc.green('✔')} ${line}`)
-        next.push({ label: 'Terraform', lines: ['cd terraform', 'terraform init', 'terraform apply'] })
+        next.push({ label: 'Terraform', lines: terraformNext(terraform, { backend: !!backend }) })
     }
     // Twee delen: elk in een eigen terminal
     for (const { label, lines } of next) {

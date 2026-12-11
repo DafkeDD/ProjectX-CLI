@@ -16,16 +16,19 @@ import {
     terraformSummary
 } from '../src/terraform.js'
 
-const QUESTION = 'Wil je een Terraform-script (Docker) aanmaken?'
+const QUESTION = 'Waar wil je deployen (Terraform)?'
 const DATABASE = { database: 'postgres', where: 'docker', name: 'shop', port: 5433 }
 
 /** Telt de accolades: elk blok in HCL moet dicht. */
 const balanced = text => [...text].reduce((open, char) => open + (char === '{') - (char === '}'), 0) === 0
 
-test('de vraag: ja (met vrije poorten) of nee', async () => {
+test('de vraag: waar deployen (Docker met vrije poorten, Google Cloud, AWS, Azure) of niet', async () => {
     for (const [answer, expected] of [
-        ['yes', { frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT }],
-        ['no', null]
+        ['docker', { target: 'docker', frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT }],
+        ['google', { target: 'google' }],
+        ['aws', { target: 'aws' }],
+        ['azure', { target: 'azure' }],
+        ['none', null]
     ]) {
         let asked
         const result = await askTerraform({
@@ -35,7 +38,7 @@ test('de vraag: ja (met vrije poorten) of nee', async () => {
         assert.equal(asked.message, QUESTION)
         assert.deepEqual(
             asked.choices.map(choice => choice.value),
-            ['yes', 'no']
+            ['docker', 'google', 'aws', 'azure', 'none']
         )
         assert.deepEqual(result, expected)
     }
@@ -43,8 +46,8 @@ test('de vraag: ja (met vrije poorten) of nee', async () => {
 
 test('bezette poorten (bv. een webserver op 8080) worden overgeslagen; frontend en backend nooit dezelfde', async () => {
     const busy = new Set([8080, 8082])
-    const ports = await askTerraform({ prompts: { select: async () => 'yes' }, portFree: async port => !busy.has(port) })
-    assert.deepEqual(ports, { frontendPort: 8081, backendPort: 8083 })
+    const ports = await askTerraform({ prompts: { select: async () => 'docker' }, portFree: async port => !busy.has(port) })
+    assert.deepEqual(ports, { target: 'docker', frontendPort: 8081, backendPort: 8083 })
     const files = terraformFiles({ projectDir: 'X:/shop', frontend: 'nextjs', backend: 'nestjs', ports })
     assert.match(files[`${DIR}/variables.tf`], /variable "frontend_port"[^}]*default\s+= 8081/)
     assert.match(files[`${DIR}/variables.tf`], /variable "backend_port"[^}]*default\s+= 8083/)
@@ -198,8 +201,8 @@ test('de stap schrijft alles en vult de .gitignore één keer aan (status en tfv
     }
 })
 
-test('de wizard: de vraag vóór pushen; bij ja komt Terraform als laatste stap, met wat je koos', async () => {
-    for (const answer of ['yes', 'no']) {
+test('de wizard: de vraag vóór pushen; met een doel komt Terraform als laatste stap, met wat je koos', async () => {
+    for (const answer of ['docker', 'azure', 'none']) {
         const asked = []
         const executed = []
         let given
@@ -227,15 +230,26 @@ test('de wizard: de vraag vóór pushen; bij ja komt Terraform als laatste stap,
             log: line => lines.push(line)
         })
         assert.equal(asked.indexOf(QUESTION), asked.indexOf('Wil je het project naar een repo pushen?') - 1)
-        assert.deepEqual(result.terraform, answer === 'yes' ? { frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT } : null)
-        if (answer === 'yes') {
+        const expected = {
+            docker: { target: 'docker', frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT },
+            azure: { target: 'azure' },
+            none: null
+        }[answer]
+        assert.deepEqual(result.terraform, expected)
+        if (answer !== 'none') {
             assert.equal(executed.at(-1), 'terraform')
             assert.equal(given.frontend, 'html')
             assert.equal(given.backend, null)
             assert.equal(given.database, null)
             assert.equal(given.frontendAnswers.styling, 'css')
-            assert.deepEqual(given.ports, { frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT })
+            assert.equal(given.target, answer)
+            assert.deepEqual(given.ports, expected)
             assert.ok(lines.some(line => line.includes('terraform apply')))
+            // Een cloud: eerst aanmelden en terraform.tfvars aanvullen
+            if (answer === 'azure') {
+                assert.ok(lines.some(line => line.includes('Terraform (Azure) in ./terraform')))
+                assert.ok(lines.some(line => line.includes('az login')))
+            }
         } else {
             assert.ok(!executed.includes('terraform'))
             assert.equal(given, undefined)

@@ -7,7 +7,7 @@ import { freePorts, ignoreTerraform, TARGETS, terraformFiles } from './terraform
 import { DIR, parseTfvars } from './terraform-shared.js'
 
 /**
- * `projectx terraform [docker|google|aws]`: zet ./terraform om naar een ander doel, in een project dat de CLI maakte.
+ * `projectx terraform [docker|google|aws|azure]`: zet ./terraform om naar een ander doel, in een project dat de CLI maakte.
  * De CLI herkent zelf wat er in het project zit (frontend, backend, database) en houdt de waarden uit
  * terraform.tfvars (project, wachtwoorden, instellingen). Staat er nog iets uitgerold (terraform.tfstate), dan vraagt
  * hij eerst of je dat zeker wilt: het nieuwe doel kent de oude onderdelen niet meer.
@@ -64,6 +64,7 @@ export function currentTarget(dir) {
     const text = readFileSync(file, 'utf8')
     if (text.includes('hashicorp/google')) return 'google'
     if (text.includes('hashicorp/aws')) return 'aws'
+    if (text.includes('hashicorp/azurerm')) return 'azure'
     return text.includes('kreuzwerker/docker') ? 'docker' : null
 }
 
@@ -86,7 +87,7 @@ export async function terraformCommand({
 
     const now = currentTarget(dir)
     let target = args[0]?.toLowerCase()
-    if (target === 'gcp') target = 'google'
+    target = { gcp: 'google', az: 'azure' }[target] ?? target
     if (target === undefined)
         target = await prompts.select({
             message: TARGET_MESSAGE,
@@ -96,7 +97,7 @@ export async function terraformCommand({
                 description: item.description
             }))
         })
-    if (!TARGETS[target]) throw new Error(`Onbekend doel "${args[0]}": kies docker, google of aws.`)
+    if (!TARGETS[target]) throw new Error(`Onbekend doel "${args[0]}": kies docker, google, aws of azure.`)
 
     if (deployed(dir) && now !== target) {
         const go = await prompts.select({

@@ -78,8 +78,8 @@ test('een onbekend doel: een fout met de keuzes; gcp is google', async () => {
     const dir = makeProject()
     try {
         await assert.rejects(
-            terraformCommand({ args: ['azure'], dir, log: quiet }),
-            /Onbekend doel "azure": kies docker, google of aws/
+            terraformCommand({ args: ['digitalocean'], dir, log: quiet }),
+            /Onbekend doel "digitalocean": kies docker, google, aws of azure/
         )
         const result = await terraformCommand({ args: ['gcp'], dir, log: quiet })
         assert.equal(result.target, 'google')
@@ -101,7 +101,8 @@ test('zonder doel: kies uit Docker, Google Cloud en AWS (het huidige doel staat 
             [
                 ['docker', 'Docker (nu)'],
                 ['google', 'Google Cloud'],
-                ['aws', 'AWS']
+                ['aws', 'AWS'],
+                ['azure', 'Azure']
             ]
         )
         assert.equal(currentTarget(dir), 'aws')
@@ -261,8 +262,55 @@ test('AWS: App Runner, RDS achter een VPC-connector, ECR, en de tweede stap voor
     assert.doesNotMatch(site['terraform/outputs.tf'], /next_step/)
 })
 
-test('de doelen: Docker, Google Cloud en AWS, met de Dockerfiles bij elk doel', () => {
-    assert.deepEqual(Object.keys(TARGETS), ['docker', 'google', 'aws'])
+test('Azure: Container Apps, PostgreSQL Flexible Server, Container Registry; het wachtwoord als secret', async () => {
+    const files = terraformFiles({
+        projectDir: 'X:/shop',
+        target: 'azure',
+        frontend: 'nextjs',
+        backend: 'nestjs',
+        database: DATABASE
+    })
+    const main = files['terraform/main.tf']
+    assert.match(files['terraform/versions.tf'], /source\s+= "hashicorp\/azurerm"/)
+    assert.match(files['terraform/versions.tf'], /subscription_id = var\.azure_subscription/)
+    for (const resource of [
+        'azurerm_resource_group" "app',
+        'azurerm_container_registry" "app',
+        'azurerm_container_app_environment" "app',
+        'azurerm_postgresql_flexible_server" "db',
+        'azurerm_postgresql_flexible_server_database" "app',
+        'azurerm_container_app" "backend',
+        'azurerm_container_app" "frontend'
+    ])
+        assert.ok(main.includes(`resource "${resource}"`), resource)
+    // De verbinding met de database staat in een secret, niet als gewone waarde
+    assert.match(main, /name\s+= "database-url"\s+value = "postgres:\/\/shop_app:/)
+    assert.match(main, /name\s+= "DATABASE_URL"\s+secret_name = "database-url"/)
+    assert.match(main, /sslmode=no-verify/)
+    assert.match(main, /API_URL = "https:\/\/\$\{azurerm_container_app\.backend\.ingress\[0\]\.fqdn\}"/)
+    assert.match(main, /target_port\s+= 3001/)
+    const vars = parseTfvars(files['terraform/terraform.tfvars'])
+    assert.equal(vars.azure_subscription, 'JOUW-SUBSCRIPTION-ID')
+    assert.equal(vars.azure_location, 'westeurope')
+    // Via het commando, ook met de korte naam az
+    const dir = makeProject({ html: true })
+    try {
+        const lines = []
+        const result = await terraformCommand({ args: ['az'], dir, log: line => lines.push(line) })
+        assert.equal(result.target, 'azure')
+        assert.equal(currentTarget(dir), 'azure')
+        assert.ok(lines.some(line => line.includes('az login')))
+    } finally {
+        rmSync(dir, { recursive: true, force: true })
+    }
+    // Zonder database: geen PostgreSQL
+    const site = terraformFiles({ projectDir: 'X:/site', target: 'azure', frontend: 'html' })
+    assert.doesNotMatch(site['terraform/main.tf'], /postgresql|backend/)
+    assert.match(site['terraform/main.tf'], /target_port\s+= 80\b/)
+})
+
+test('de doelen: Docker, Google Cloud, AWS en Azure, met de Dockerfiles bij elk doel', () => {
+    assert.deepEqual(Object.keys(TARGETS), ['docker', 'google', 'aws', 'azure'])
     for (const target of Object.keys(TARGETS)) {
         const files = terraformFiles({
             projectDir: 'X:/shop',

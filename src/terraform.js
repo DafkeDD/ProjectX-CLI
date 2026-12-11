@@ -2,7 +2,7 @@ import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { freePort, isPortFree } from './databases/postgres.js'
 import { writeFiles } from './files.js'
-import { aws, google } from './terraform-clouds.js'
+import { aws, azure, google } from './terraform-clouds.js'
 import {
     appUser,
     BACKEND_INTERNAL,
@@ -47,17 +47,23 @@ export async function freePorts(portFree = isPortFree) {
     return { frontendPort, backendPort }
 }
 
-/** De vraag. Geeft null (nee), of bij ja de vrije poorten voor de frontend en de backend op deze pc. */
+export const TERRAFORM_QUESTION = 'Waar wil je deployen (Terraform)?'
+export const NO_TERRAFORM = 'none'
+
+/**
+ * De vraag in de wizard: waar deployen (Docker, Google Cloud, AWS, Azure) of niet. Geeft null (niet), of het doel;
+ * bij Docker ook de vrije poorten voor de frontend en de backend op deze pc.
+ */
 export async function askTerraform({ prompts, portFree = isPortFree }) {
-    const choice = await prompts.select({
-        message: 'Wil je een Terraform-script (Docker) aanmaken?',
+    const target = await prompts.select({
+        message: TERRAFORM_QUESTION,
         choices: [
-            { name: 'Ja', value: 'yes', description: 'een map terraform/ met alles wat je koos, voor Docker' },
-            { name: 'Nee', value: 'no', description: 'geen Terraform' }
+            ...Object.values(TARGETS).map(item => ({ name: item.label, value: item.id, description: item.description })),
+            { name: 'Niet', value: NO_TERRAFORM, description: 'geen Terraform (later kan het nog: projectx terraform)' }
         ]
     })
-    if (choice !== 'yes') return null
-    return freePorts(portFree)
+    if (!TARGETS[target]) return null
+    return { target, ...(target === 'docker' ? await freePorts(portFree) : {}) }
 }
 
 export const VERSIONS_TF = `terraform {
@@ -294,7 +300,7 @@ terraform apply
 - Online: zet \`frontend_url\` en \`api_url\` op de echte adressen.
 - Na een wijziging in de code bouwt \`terraform apply\` de images opnieuw.
 - Alles weer weg: \`terraform destroy\` (ook het volume met de database).
-- Naar Google Cloud of AWS: \`projectx terraform google\` of \`projectx terraform aws\` in de projectmap.
+- Naar de cloud: \`projectx terraform google\`, \`aws\` of \`azure\` in de projectmap.
 `
 
 /** Docker als doel: deze pc, of een server via SSH. */
@@ -339,7 +345,7 @@ export const docker = {
 }
 
 /** De doelen, in de volgorde van het keuzemenu. */
-export const TARGETS = { [docker.id]: docker, [google.id]: google, [aws.id]: aws }
+export const TARGETS = { [docker.id]: docker, [google.id]: google, [aws.id]: aws, [azure.id]: azure }
 
 /**
  * De bestanden van Terraform voor een doel (standaard Docker), en de Dockerfiles in de mappen van de onderdelen.
@@ -382,18 +388,36 @@ export function ignoreTerraform(projectDir) {
     if (!existsSync(ignore) || !readFileSync(ignore, 'utf8').includes('terraform/.terraform/')) appendFileSync(ignore, GITIGNORE)
 }
 
-/** De stap in de wizard: de bestanden voor Docker schrijven en de .gitignore aanvullen. */
-export const terraformSteps = ({ projectDir, frontend, frontendAnswers, backend, database, ports }) => [
+/** De stap in de wizard: de bestanden voor het gekozen doel schrijven en de .gitignore aanvullen. */
+export const terraformSteps = ({ projectDir, target = 'docker', frontend, frontendAnswers, backend, database, ports }) => [
     {
         seconds: 1,
-        title: 'Terraform (Docker) klaarzetten in ./terraform',
+        title: `Terraform (${TARGETS[target].label}) klaarzetten in ./terraform`,
         run: async () => {
-            await writeFiles(projectDir, terraformFiles({ projectDir, frontend, frontendAnswers, backend, database, ports }))
+            await writeFiles(
+                projectDir,
+                terraformFiles({ projectDir, target, frontend, frontendAnswers, backend, database, ports })
+            )
             ignoreTerraform(projectDir)
         }
     }
 ]
 
-export const terraformSummary = ({ frontendPort, backendPort } = DEFAULT_PORTS, { backend = true } = {}) => [
-    `Terraform (Docker) in ./terraform: cd terraform, terraform init, terraform apply (frontend op poort ${frontendPort}${backend ? `, backend op ${backendPort}` : ''})`
+/** De regel in de samenvatting van de wizard. */
+export const terraformSummary = (
+    { target = 'docker', frontendPort = FRONTEND_PORT, backendPort = BACKEND_PORT } = {},
+    { backend = true } = {}
+) =>
+    target === 'docker'
+        ? [
+              `Terraform (Docker) in ./terraform: cd terraform, terraform init, terraform apply (frontend op poort ${frontendPort}${backend ? `, backend op ${backendPort}` : ''})`
+          ]
+        : [`Terraform (${TARGETS[target].label}) in ./terraform (vul eerst terraform/terraform.tfvars aan, zie README.md)`]
+
+/** Wat je daarna nog moet doen (in de lijst "Starten"). */
+export const terraformNext = ({ target = 'docker' } = {}, { backend = true } = {}) => [
+    ...(target === 'docker' ? [] : TARGETS[target].next({ backend })),
+    'cd terraform',
+    'terraform init',
+    'terraform apply'
 ]

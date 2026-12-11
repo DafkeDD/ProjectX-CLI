@@ -38,7 +38,7 @@ test('zonder argument start de wizard', async () => {
     const lines = []
     await main({ projectDir: 'X:/test', execute: async () => {}, prompts: {
             select: async ({ message }) =>
-                message.startsWith('Welke frontend') ? 'nextjs' : message.startsWith('ProjectX UI') ? 'no' : message.startsWith('Wil je het project') ? 'none' : message.startsWith('Wil je een Terraform') ? 'no' : 'tailwind'
+                message.startsWith('Welke frontend') ? 'nextjs' : message.startsWith('ProjectX UI') ? 'no' : message.startsWith('Wil je het project') ? 'none' : message.startsWith('Waar wil je deployen') ? 'none' : 'tailwind'
         }, log: line => lines.push(line) })
     assert.ok(lines.some(line => line.includes('X:/test')))
 })

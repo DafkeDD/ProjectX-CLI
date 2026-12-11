@@ -22,7 +22,7 @@ const HELP = `projectx v${version}
   projectx design       maakt het ProjectX-design verplicht in een bestaand project (Next.js met ProjectX UI):
                         DESIGN.md, npm run check:design en de hook voor Claude (nog eens uitvoeren werkt ze bij)
   projectx terraform [doel]
-                        zet ./terraform om naar een ander doel: docker, google (Cloud Run) of aws (App Runner)
+                        zet ./terraform om: docker, google (Cloud Run), aws (App Runner) of azure (Container Apps)
                         (zonder doel: kies uit een lijst); je waarden en wachtwoorden blijven
   projectx --version    toont de versie (ook -v)
   projectx --help       toont deze hulp (ook -h)`

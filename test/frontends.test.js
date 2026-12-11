@@ -24,11 +24,11 @@ const BACKEND = 'Welke backend wil je installeren?'
 const PUSH = 'Wil je het project naar een repo pushen?'
 const DATABASE = 'Welke database wil je gebruiken?'
 const OIDC = 'Wil je aanmelden via een OIDC-server (Pasport)?'
-const TERRAFORM = 'Wil je een Terraform-script (Docker) aanmaken?'
+const TERRAFORM = 'Waar wil je deployen (Terraform)?'
 
 /** Zonder backend of push in `answers`: geen backend, niet pushen. `steps` krijgt alle stappen die uitgevoerd zouden worden. */
 const run = (answers, lines = [], steps = []) => {
-    const prompts = fakePrompts({ [BACKEND]: 'none', [DATABASE]: 'none', [OIDC]: 'none', [TERRAFORM]: 'no', [PUSH]: 'none', ...answers })
+    const prompts = fakePrompts({ [BACKEND]: 'none', [DATABASE]: 'none', [OIDC]: 'none', [TERRAFORM]: 'none', [PUSH]: 'none', ...answers })
     return main({
         projectDir: 'X:/test',
         execute: async all => steps.push(...all),

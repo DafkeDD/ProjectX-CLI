@@ -300,7 +300,7 @@ test('de wizard: de vraag na de backend; Pasport eerst, en de backend krijgt de 
                 if (message.startsWith('Welke backend')) return 'express'
                 if (message.startsWith('Welke database')) return 'none'
                 if (message.startsWith('Wil je het project')) return 'none'
-                if (message.startsWith('Wil je een Terraform')) return 'no'
+                if (message.startsWith('Waar wil je deployen')) return 'none'
                 assert.fail(`onverwachte vraag: ${message}`)
             }
         },
@@ -322,7 +322,7 @@ test('de wizard: de vraag na de backend; Pasport eerst, en de backend krijgt de 
     assert.deepEqual(order.slice(-5, -1), [
         'Welke database wil je gebruiken?',
         'oidc',
-        'Wil je een Terraform-script (Docker) aanmaken?',
+        'Waar wil je deployen (Terraform)?',
         'Wil je het project naar een repo pushen?'
     ])
     assert.match(order.at(-1), /^pasport,backend,/)

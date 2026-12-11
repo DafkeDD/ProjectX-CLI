@@ -309,7 +309,7 @@ terraform apply
 - Docker moet draaien (voor het bouwen van de images).
 - Na een wijziging in de code bouwt \`terraform apply\` nieuwe images en zet hij een nieuwe versie online.
 - Alles weer weg: \`terraform destroy\` (ook de database).
-- Terug naar Docker of naar AWS: \`projectx terraform docker\` of \`projectx terraform aws\`.
+- Naar een ander doel: \`projectx terraform docker\`, \`aws\` of \`azure\`.
 `
 
 export const google = {
@@ -594,7 +594,7 @@ mag de frontend de backend aanspreken (CORS).
   andere regio.
 - Na een wijziging in de code bouwt \`terraform apply\` nieuwe images en zet hij een nieuwe versie online.
 - Alles weer weg: \`terraform destroy\` (ook de database).
-- Terug naar Docker of naar Google Cloud: \`projectx terraform docker\` of \`projectx terraform google\`.
+- Naar een ander doel: \`projectx terraform docker\`, \`google\` of \`azure\`.
 `
 
 export const aws = {
@@ -636,5 +636,267 @@ export const aws = {
     next: ({ backend }) => [
         'Eén keer: aws configure (of aws sso login)',
         ...(backend ? ['Na de eerste terraform apply: zet frontend_url in terraform/terraform.tfvars en voer apply nog eens uit'] : [])
+    ]
+}
+
+/* ---------------------------------------------------------------- Azure ----------------------------------------- */
+
+const azureVersions = `terraform {
+  required_version = ">= 1.6"
+
+  required_providers {
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 5.0"
+    }
+    docker = {
+      source  = "kreuzwerker/docker"
+      version = "~> 4.7"
+    }
+  }
+}
+
+provider "azurerm" {
+  features {}
+  subscription_id = var.azure_subscription
+}
+
+# Docker bouwt de images op deze pc en pusht ze naar Azure Container Registry.
+provider "docker" {
+  registry_auth {
+    address  = azurerm_container_registry.app.login_server
+    username = azurerm_container_registry.app.admin_username
+    password = azurerm_container_registry.app.admin_password
+  }
+}
+`
+
+const azureVariables = ({ database }) =>
+    `${projectVariable}
+variable "azure_subscription" {
+  description = "Het id van je Azure-abonnement (subscription)"
+  type        = string
+}
+
+variable "azure_location" {
+  description = "De regio, bv. westeurope (Nederland) of belgiumcentral (België)"
+  type        = string
+  default     = "westeurope"
+}
+${database ? appPasswordVariable(database) : ''}`
+
+const azurePostgres = database => `
+# PostgreSQL bij Azure (Flexible Server, de kleinste machine). Alleen diensten binnen Azure mogen erbij.
+resource "azurerm_postgresql_flexible_server" "db" {
+  name                          = "\${var.project}-db-\${local.suffix}"
+  resource_group_name           = azurerm_resource_group.app.name
+  location                      = azurerm_resource_group.app.location
+  version                       = "17"
+  administrator_login           = "${appUser(database)}"
+  administrator_password        = var.app_password
+  sku_name                      = "B_Standard_B1ms"
+  storage_mb                    = 32768
+  public_network_access_enabled = true
+
+  lifecycle {
+    ignore_changes = [zone]
+  }
+}
+
+resource "azurerm_postgresql_flexible_server_database" "app" {
+  name      = "${database.name}"
+  server_id = azurerm_postgresql_flexible_server.db.id
+  charset   = "UTF8"
+  collation = "en_US.utf8"
+}
+
+resource "azurerm_postgresql_flexible_server_firewall_rule" "azure" {
+  name             = "azure-diensten"
+  server_id        = azurerm_postgresql_flexible_server.db.id
+  start_ip_address = "0.0.0.0"
+  end_ip_address   = "0.0.0.0"
+}
+`
+
+/** Een Container App met een publiek https-adres. Geheimen (wachtwoorden) gaan als secret mee, niet als gewone env. */
+const containerAppTf = ({ part, port, env = [], secrets = [] }) => `
+resource "azurerm_container_app" "${part}" {
+  name                         = "\${var.project}-${part}"
+  container_app_environment_id = azurerm_container_app_environment.app.id
+  resource_group_name          = azurerm_resource_group.app.name
+  revision_mode                = "Single"
+
+  registry {
+    server               = azurerm_container_registry.app.login_server
+    username             = azurerm_container_registry.app.admin_username
+    password_secret_name = "registry-password"
+  }
+
+  secret {
+    name  = "registry-password"
+    value = azurerm_container_registry.app.admin_password
+  }
+${secrets
+    .map(
+        ([name, value]) => `
+  secret {
+    name  = "${name}"
+    value = ${value}
+  }
+`
+    )
+    .join('')}
+  ingress {
+    external_enabled = true
+    target_port      = ${port}
+
+    traffic_weight {
+      latest_revision = true
+      percentage      = 100
+    }
+  }
+
+  template {
+    min_replicas = 0
+    max_replicas = 2
+
+    container {
+      name   = "${part}"
+      image  = docker_registry_image.${part}.name
+      cpu    = 0.25
+      memory = "0.5Gi"
+${env
+    .map(
+        ([name, value, secret]) => `
+      env {
+        name ${secret ? '       ' : ' '}= "${name}"
+        ${secret ? 'secret_name' : 'value'} = ${value}
+      }
+`
+    )
+    .join('')}    }
+  }
+}
+`
+
+const azureMain = ({ frontend, backend, database }) => `# Aangemaakt door de ProjectX CLI: Azure (Container Apps${database ? ', PostgreSQL Flexible Server' : ''} en Container Registry).
+
+locals {
+  # Namen van een registry en een databaseserver zijn wereldwijd uniek: een vast stukje uit je abonnement erachter
+  suffix   = substr(sha1(var.azure_subscription), 0, 6)
+  registry = "\${substr(replace(var.project, "-", ""), 0, 40)}\${local.suffix}"
+  # Het adres van een Container App ligt vast: https://<naam>.<domein van de omgeving>
+  frontend_url = "https://\${var.project}-frontend.\${azurerm_container_app_environment.app.default_domain}"
+}
+
+resource "azurerm_resource_group" "app" {
+  name     = "\${var.project}-rg"
+  location = var.azure_location
+}
+
+resource "azurerm_container_registry" "app" {
+  name                = local.registry
+  resource_group_name = azurerm_resource_group.app.name
+  location            = azurerm_resource_group.app.location
+  sku                 = "Basic"
+  admin_enabled       = true
+}
+
+resource "azurerm_container_app_environment" "app" {
+  name                = "\${var.project}-omgeving"
+  resource_group_name = azurerm_resource_group.app.name
+  location            = azurerm_resource_group.app.location
+}
+${database ? azurePostgres(database) : ''}${
+    backend
+        ? `
+# De backend${database ? ': migreert de database bij het starten' : ''}
+${imageTf({ part: 'backend', name: '${azurerm_container_registry.app.login_server}/backend' })}${containerAppTf({
+              part: 'backend',
+              port: BACKEND_INTERNAL,
+              secrets: database
+                  ? [
+                        [
+                            'database-url',
+                            `"postgres://${appUser(database)}:\${var.app_password}@\${azurerm_postgresql_flexible_server.db.fqdn}:5432/${database.name}?sslmode=no-verify"`
+                        ]
+                    ]
+                  : [],
+              env: [
+                  ['FRONTEND_URL', 'local.frontend_url'],
+                  ...(database ? [['DATABASE_URL', '"database-url"', true]] : [])
+              ]
+          })}`
+        : ''
+}${
+    frontend
+        ? `
+# De frontend${backend ? ': het adres van de backend gaat mee bij het bouwen' : ''}
+${imageTf({
+    part: 'frontend',
+    name: '${azurerm_container_registry.app.login_server}/frontend',
+    frontend,
+    buildArgs: backend ? '"https://${azurerm_container_app.backend.ingress[0].fqdn}"' : null
+})}${containerAppTf({ part: 'frontend', port: frontendInternalPort(frontend) })}`
+        : ''
+}`
+
+const AZURE_README = `# Terraform (Azure)
+
+Aangemaakt door de ProjectX CLI (\`projectx terraform azure\`). De frontend en de backend draaien als Container Apps,
+de database bij Azure Database for PostgreSQL (Flexible Server). De images worden met Docker op je pc gebouwd en naar
+Azure Container Registry gepusht.
+
+Eén keer:
+
+1. Installeer de [Azure CLI](https://learn.microsoft.com/cli/azure/install-azure-cli) en meld je aan: \`az login\`
+2. Zet het id van je Azure-abonnement in \`terraform.tfvars\` (\`azure_subscription\`, zie \`az account show\`).
+
+Daarna:
+
+\`\`\`
+cd terraform
+terraform init
+terraform apply
+\`\`\`
+
+- Docker moet draaien (voor het bouwen van de images).
+- De database aanvaardt alleen verbindingen van diensten binnen Azure.
+- Na een wijziging in de code bouwt \`terraform apply\` nieuwe images en zet hij een nieuwe versie online.
+- Alles weer weg: \`terraform destroy\` (ook de database).
+- Naar een ander doel: \`projectx terraform docker\`, \`google\` of \`aws\`.
+`
+
+export const azure = {
+    id: 'azure',
+    label: 'Azure',
+    description: 'Container Apps, PostgreSQL Flexible Server en Container Registry',
+    files: ({ project, frontend, frontendAnswers, backend, database, keep = {} }) => {
+        const parts = { frontend, backend, database }
+        return {
+            [`${DIR}/versions.tf`]: azureVersions,
+            [`${DIR}/variables.tf`]: azureVariables(parts),
+            [`${DIR}/main.tf`]: azureMain(parts),
+            [`${DIR}/outputs.tf`]: cloudOutputs(parts, {
+                frontendValue: '"https://${azurerm_container_app.frontend.ingress[0].fqdn}"',
+                backendValue: '"https://${azurerm_container_app.backend.ingress[0].fqdn}"'
+            }),
+            [`${DIR}/README.md`]: AZURE_README,
+            ...tfvarsFiles({
+                comment: 'Vul azure_subscription in: het id van je Azure-abonnement (az account show).',
+                keep,
+                fields: [
+                    { key: 'project', value: project, example: project },
+                    { key: 'azure_subscription', example: 'JOUW-SUBSCRIPTION-ID' },
+                    { key: 'azure_location', example: 'westeurope' },
+                    ...(database ? [{ key: 'app_password', secret: true }] : [])
+                ]
+            }),
+            ...dockerfiles({ frontend, frontendAnswers, backend, database })
+        }
+    },
+    next: () => [
+        'Eén keer: az login',
+        'Vul in terraform/terraform.tfvars azure_subscription in (het id uit az account show)'
     ]
 }

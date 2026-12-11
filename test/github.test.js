@@ -126,7 +126,7 @@ test('de wizard: de pushvragen na de backend, en pas na de installatie "nu pushe
                     if (message.startsWith('Welke stijl')) return 'bos'
                     if (message.startsWith('Welke backend')) return 'none'
                     if (message.startsWith('Wil je aanmelden')) return 'none'
-                    if (message.startsWith('Wil je een Terraform')) return 'no'
+                    if (message.startsWith('Waar wil je deployen')) return 'none'
                     if (message === PUSH) return 'github'
                     if (message.startsWith('Wil je nu pushen')) return answer
                     assert.fail(`onverwachte vraag: ${message}`)
