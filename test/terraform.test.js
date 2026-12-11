@@ -40,6 +40,8 @@ test('de vraag: waar deployen (Docker met vrije poorten, Google Cloud, AWS, Azur
             asked.choices.map(choice => choice.value),
             ['docker', 'google', 'aws', 'azure', 'none']
         )
+        assert.equal(asked.choices[0].name, 'Docker (lokaal, in containers)')
+        assert.equal(asked.choices.at(-1).name, 'Geen Terraform (lokaal met npm run dev)')
         assert.deepEqual(result, expected)
     }
 })

@@ -58,8 +58,16 @@ export async function askTerraform({ prompts, portFree = isPortFree }) {
     const target = await prompts.select({
         message: TERRAFORM_QUESTION,
         choices: [
-            ...Object.values(TARGETS).map(item => ({ name: item.label, value: item.id, description: item.description })),
-            { name: 'Niet', value: NO_TERRAFORM, description: 'geen Terraform (later kan het nog: projectx terraform)' }
+            ...Object.values(TARGETS).map(item => ({
+                name: item.id === 'docker' ? 'Docker (lokaal, in containers)' : item.label,
+                value: item.id,
+                description: item.description
+            })),
+            {
+                name: 'Geen Terraform (lokaal met npm run dev)',
+                value: NO_TERRAFORM,
+                description: 'geen map terraform/; later kan het nog met projectx terraform'
+            }
         ]
     })
     if (!TARGETS[target]) return null
