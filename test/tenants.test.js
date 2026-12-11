@@ -50,7 +50,11 @@ test('aanmelden: de praktijken van Pasport in de sessie, de huidige praktijk, en
     assert.match(OIDC_TS, /tenants\?: Tenant\[\]/)
     assert.match(OIDC_TS, /tenants: claims\.tenants/)
     assert.match(OIDC_TS, /export function currentTenant\(req: Request\)/)
-    assert.match(OIDC_TS, /res\.json\(\{ \.\.\.user, tenant: currentTenant\(req\) \?\? null \}\)/)
+    assert.match(OIDC_TS, /tenant: tenant \? \{ \.\.\.tenant, readOnly: isReadOnly\(tenant\) \} : null/)
+    assert.match(OIDC_TS, /storeUrl: config\(\)\.issuer \+ '\/dashboard\/store'/)
+    // Na een demo: alleen nog lezen (de einddatum voorbij, of zo gezegd door Pasport)
+    assert.match(OIDC_TS, /Date\.parse\(tenant\.demoEndsAt\) <= Date\.now\(\)/)
+    assert.match(tenantFiles('express')['src/auth/tenant.ts'], /isReadOnly\(tenant\) && !READ\.includes\(req\.method\) && !open/)
     assert.match(OIDC_TS, /error: 'unknown-tenant'/)
 })
 

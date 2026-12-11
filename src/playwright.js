@@ -81,7 +81,8 @@ const checks = typescript => `
 function watchErrors(page${typescript ? ': Page' : ''}) {
     const errors${typescript ? ': string[]' : ''} = []
     page.on('console', message => {
-        if (message.type() === 'error') errors.push(message.text())
+        // Een 401 is geen fout: zo zegt /api/auth/me dat je niet aangemeld bent
+        if (message.type() === 'error' && !/status of 401 \\(Unauthorized\\)/.test(message.text())) errors.push(message.text())
     })
     page.on('pageerror', error => errors.push(error.message))
     return errors
@@ -167,6 +168,32 @@ test('aangemeld: het menu rechtsboven toont wie, opent Instellingen, en afmelden
     await expect(page.getByTestId('account-sign-out')).toHaveAttribute('href', new RegExp('/api/auth/logout$'))
     await page.getByTestId('account-settings').click()
     await expect(page.getByTestId('settings-dialog')).toBeVisible()
+})
+
+test('een demo: hoeveel dagen nog, of afgelopen (alleen nog lezen); de knop gaat naar de winkel van Pasport', async ({ page }) => {
+    const STORE = 'http://pasport.test/dashboard/store'
+    const me = (tenant: object) =>
+        page.route('**/api/auth/me', route => route.fulfill({ json: { name: 'Jan', tenant, storeUrl: STORE } }))
+    await me({ name: 'Praktijk Jan', demoEndsAt: new Date(Date.now() + 3 * 86_400_000 - 60_000).toISOString(), readOnly: false })
+    await page.goto('/')
+    await expect(page.getByTestId('demo-left')).toContainText('Praktijk Jan')
+    await expect(page.getByTestId('demo-left')).toContainText('3')
+    await expect(page.getByTestId('demo-buy')).toHaveAttribute('href', STORE)
+    await page.unroute('**/api/auth/me')
+    await me({ name: 'Praktijk Jan', demoEndsAt: new Date(Date.now() - 1000).toISOString(), readOnly: true })
+    await page.reload()
+    await expect(page.getByTestId('demo-ended')).toBeVisible()
+    await expect(page.getByTestId('demo-left')).toHaveCount(0)
+    await page.route(STORE, route => route.fulfill({ body: 'winkel' }))
+    await page.getByTestId('demo-buy').click()
+    await expect(page).toHaveURL(STORE)
+    // Een gekochte licentie: geen melding
+    await page.unroute('**/api/auth/me')
+    await me({ name: 'Praktijk Jan', readOnly: false })
+    await page.goto('/')
+    await expect(page.getByTestId('account')).toBeVisible()
+    await expect(page.getByTestId('demo-left')).toHaveCount(0)
+    await expect(page.getByTestId('demo-ended')).toHaveCount(0)
 })
 `
 

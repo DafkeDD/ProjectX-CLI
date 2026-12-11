@@ -253,6 +253,15 @@ export interface Tenant {
     name: string
     role: 'admin' | 'user'
     database: string
+    /** Een demo: tot wanneer ze loopt (ISO). Daarna alleen nog lezen, tot de praktijk een licentie koopt. */
+    demoEndsAt?: string
+    /** Van Pasport: de demo is afgelopen (alleen nog lezen) */
+    readOnly?: boolean
+}
+
+/** Alleen nog lezen: de demo van de praktijk is afgelopen (volgens Pasport, of de einddatum is voorbij). */
+export function isReadOnly(tenant: Tenant) {
+    return !!tenant.readOnly || (!!tenant.demoEndsAt && Date.parse(tenant.demoEndsAt) <= Date.now())
 }
 
 export interface User {
@@ -416,7 +425,13 @@ export const auth = {
     me(req: Request, res: Response) {
         const user = currentUser(req)
         if (!user) return res.status(401).json({ error: 'not-signed-in' })
-        res.json({ ...user, tenant: currentTenant(req) ?? null })
+        const tenant = currentTenant(req)
+        res.json({
+            ...user,
+            tenant: tenant ? { ...tenant, readOnly: isReadOnly(tenant) } : null,
+            // Waar de praktijk licenties koopt (de winkel van Pasport)
+            storeUrl: config().issuer + '/dashboard/store'
+        })
     },
 
     /** In een andere praktijk werken (een van de tenants van Pasport): vanaf nu met haar database. */

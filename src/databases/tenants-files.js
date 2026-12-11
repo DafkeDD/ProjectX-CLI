@@ -237,24 +237,30 @@ export async function dropTenantDatabase(name: string) {
 export const TENANT_MIDDLEWARE_TS = `import type { NextFunction, Request, Response } from 'express'
 import { tenantStore } from '../database/db.js'
 import { ensureTenantDatabase } from '../database/tenants.js'
-import { currentTenant, currentUser } from './oidc.js'
+import { currentTenant, currentUser, isReadOnly } from './oidc.js'
 
 /** Altijd bereikbaar, ook zonder praktijk: aanmelden en de gezondheid van de backend. */
 const OPEN = ['/api/auth', '/api/health']
+/** Lezen (na een demo mag dat nog, toevoegen of wijzigen niet). */
+const READ = ['GET', 'HEAD', 'OPTIONS']
 
 /**
  * Voor elke aanvraag: is de gebruiker aangemeld in een praktijk, dan werkt \`db\` tijdens deze aanvraag met de database
  * van die praktijk (de eerste keer wordt ze aangemaakt). Niet aangemeld: de gewone database. Aangemeld zonder praktijk
- * (Pasport gaf er geen met een licentie, bv. een superadmin): 403, nooit de gewone database.
+ * (Pasport gaf er geen met een licentie, bv. een superadmin): 403, nooit de gewone database. Is de demo van de praktijk
+ * afgelopen, dan mag je alleen nog lezen: 403 demo-ended voor alles wat iets wijzigt.
  */
 export async function withTenant(req: Request, res: Response, next: NextFunction) {
     const tenant = currentTenant(req)
+    const path = req.originalUrl.split('?')[0]
+    const open = OPEN.some(prefix => path === prefix || path.startsWith(\`\${prefix}/\`))
     if (!tenant) {
-        const path = req.originalUrl.split('?')[0]
-        if (currentUser(req)?.tenants && !OPEN.some(open => path === open || path.startsWith(\`\${open}/\`)))
-            return res.status(403).json({ error: 'no-license' })
+        if (currentUser(req)?.tenants && !open) return res.status(403).json({ error: 'no-license' })
         return next()
     }
+    // De demo is afgelopen: alles nog bekijken, maar niets meer toevoegen of wijzigen (tot de praktijk een licentie koopt)
+    if (isReadOnly(tenant) && !READ.includes(req.method) && !open)
+        return res.status(403).json({ error: 'demo-ended' })
     try {
         await ensureTenantDatabase(tenant.database)
     } catch (error) {

@@ -36,7 +36,12 @@ export const SHELL_MESSAGES = {
             cancel: 'Cancel',
             save: 'Save'
         },
-        account: { menu: 'User menu', signIn: 'Sign in', signOut: 'Sign out' }
+        account: { menu: 'User menu', signIn: 'Sign in', signOut: 'Sign out' },
+        demo: {
+            left: '{days, plural, one {# day} other {# days}} of demo left for {tenant}.',
+            ended: 'The demo for {tenant} has ended. You can still view everything, but no longer add or change anything. Buy a licence to keep using the app.',
+            buy: 'Buy a licence'
+        }
     },
     nl: {
         name: 'ProjectX',
@@ -63,7 +68,12 @@ export const SHELL_MESSAGES = {
             cancel: 'Annuleren',
             save: 'Opslaan'
         },
-        account: { menu: 'Gebruikersmenu', signIn: 'Aanmelden', signOut: 'Afmelden' }
+        account: { menu: 'Gebruikersmenu', signIn: 'Aanmelden', signOut: 'Afmelden' },
+        demo: {
+            left: 'Nog {days, plural, one {# dag} other {# dagen}} demo voor {tenant}.',
+            ended: 'De demo voor {tenant} is afgelopen. Je kunt alles nog bekijken, maar niets meer toevoegen of wijzigen. Koop een licentie om de app verder te gebruiken.',
+            buy: 'Licentie kopen'
+        }
     },
     fr: {
         name: 'ProjectX',
@@ -90,7 +100,12 @@ export const SHELL_MESSAGES = {
             cancel: 'Annuler',
             save: 'Enregistrer'
         },
-        account: { menu: 'Menu utilisateur', signIn: 'Se connecter', signOut: 'Se déconnecter' }
+        account: { menu: 'Menu utilisateur', signIn: 'Se connecter', signOut: 'Se déconnecter' },
+        demo: {
+            left: 'Encore {days, plural, one {# jour} other {# jours}} de démo pour {tenant}.',
+            ended: "La démo pour {tenant} est terminée. Vous pouvez encore tout consulter, mais plus rien ajouter ni modifier. Achetez une licence pour continuer à utiliser l'application.",
+            buy: 'Acheter une licence'
+        }
     },
     de: {
         name: 'ProjectX',
@@ -117,7 +132,12 @@ export const SHELL_MESSAGES = {
             cancel: 'Abbrechen',
             save: 'Speichern'
         },
-        account: { menu: 'Benutzermenü', signIn: 'Anmelden', signOut: 'Abmelden' }
+        account: { menu: 'Benutzermenü', signIn: 'Anmelden', signOut: 'Abmelden' },
+        demo: {
+            left: 'Noch {days, plural, one {# Tag} other {# Tage}} Demo für {tenant}.',
+            ended: 'Die Demo für {tenant} ist beendet. Sie können alles noch ansehen, aber nichts mehr hinzufügen oder ändern. Kaufen Sie eine Lizenz, um die App weiter zu nutzen.',
+            buy: 'Lizenz kaufen'
+        }
     }
 }
 
@@ -473,7 +493,7 @@ const FRAME_CSS = `/* De schil van de app: alleen tokens (var(--...)), zodat lic
 }
 `
 
-const FRAME_TSX = `'use client'
+const FRAME_TEMPLATE = `'use client'
 
 import { useEffect, useState } from 'react'
 import { useTranslations } from 'next-intl'
@@ -483,7 +503,7 @@ import { Sidebar, SidebarBrand, SidebarItem, SidebarNav } from '@/components/ui/
 import { Link, usePathname } from '@/i18n/navigation'
 import { APP_NAV } from '@/lib/nav'
 import { AccountMenu } from './account-menu'
-import { NotificationBell } from './notification-bell'
+__DEMO_IMPORT__import { NotificationBell } from './notification-bell'
 import { SearchField } from './search-field'
 import styles from './app-frame.module.css'
 
@@ -538,7 +558,9 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                     <NotificationBell />
                     <AccountMenu />
                 </Topbar>
-                <Content>{children}</Content>
+                <Content>
+                    __DEMO_BANNER__{children}
+                </Content>
             </AppMain>
         </AppShell>
     )
@@ -1185,12 +1207,76 @@ export function BackendStatus({ labels }: { labels: Record<Text, string> }) {
 }
 `
 
+/** De schil; met een backend ook de melding van de demo bovenaan elke pagina. */
+const frameTsx = ({ backend }) =>
+    FRAME_TEMPLATE.replace('__DEMO_IMPORT__', backend ? "import { DemoBanner } from './demo-banner'\n" : '').replace(
+        '__DEMO_BANNER__',
+        backend ? '<DemoBanner />\n                    ' : ''
+    )
+
+/**
+ * Een demo van de praktijk (van Pasport): hoeveel dagen nog, of dat ze afgelopen is (dan alleen nog lezen), met een
+ * knop naar de winkel van Pasport om een licentie te kopen. Zonder demo (of niet aangemeld): niets.
+ */
+const DEMO_BANNER_TSX = `'use client'
+
+import { useEffect, useState } from 'react'
+import { useTranslations } from 'next-intl'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
+import { API_URL } from '@/lib/api'
+
+interface Me {
+    tenant: { name: string; demoEndsAt?: string; readOnly: boolean } | null
+    storeUrl: string
+}
+
+const DAY = 24 * 60 * 60 * 1000
+const SPACE = { marginBottom: 20 }
+
+export function DemoBanner() {
+    const t = useTranslations('app.demo')
+    const [me, setMe] = useState<Me | null>(null)
+    const [now, setNow] = useState(0)
+
+    useEffect(() => {
+        fetch(API_URL + '/api/auth/me', { credentials: 'include' })
+            .then(async response => {
+                if (!response.ok) return
+                setMe((await response.json()) as Me)
+                setNow(Date.now())
+            })
+            .catch(() => undefined)
+    }, [])
+
+    const tenant = me?.tenant
+    if (!me || !tenant || (!tenant.demoEndsAt && !tenant.readOnly)) return null
+    const buy = (
+        <Button size='sm' asChild data-testid='demo-buy'>
+            <a href={me.storeUrl}>{t('buy')}</a>
+        </Button>
+    )
+    if (tenant.readOnly)
+        return (
+            <Alert tone='amber' action={buy} style={SPACE} data-testid='demo-ended'>
+                {t('ended', { tenant: tenant.name })}
+            </Alert>
+        )
+    const days = Math.max(1, Math.ceil((Date.parse(tenant.demoEndsAt!) - now) / DAY))
+    return (
+        <Alert tone='blue' action={buy} style={SPACE} data-testid='demo-left'>
+            {t('left', { days, tenant: tenant.name })}
+        </Alert>
+    )
+}
+`
+
 /** Alle bestanden van de schil (paden vanaf ./frontend). */
 export function shellFiles({ backend = false } = {}) {
     return {
         'src/lib/nav.ts': NAV_TS,
         'src/lib/notifications.ts': NOTIFICATIONS_TS,
-        'src/components/app/app-frame.tsx': FRAME_TSX,
+        'src/components/app/app-frame.tsx': frameTsx({ backend }),
         'src/components/app/app-frame.module.css': FRAME_CSS,
         'src/components/app/notification-bell.tsx': BELL_TSX,
         'src/components/app/search-field.tsx': SEARCH_TSX,
@@ -1198,6 +1284,11 @@ export function shellFiles({ backend = false } = {}) {
         'src/components/app/settings-dialog.tsx': SETTINGS_TSX,
         'src/app/[locale]/page.tsx': pageTsx({ backend }),
         'src/app/[locale]/page.module.css': PAGE_CSS,
-        ...(backend ? { 'src/app/[locale]/backend-status.tsx': BACKEND_STATUS_TSX } : {})
+        ...(backend
+            ? {
+                  'src/app/[locale]/backend-status.tsx': BACKEND_STATUS_TSX,
+                  'src/components/app/demo-banner.tsx': DEMO_BANNER_TSX
+              }
+            : {})
     }
 }

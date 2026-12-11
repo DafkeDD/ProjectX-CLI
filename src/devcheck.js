@@ -14,6 +14,9 @@ export const DEV_PORT = 3101
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms))
 
+/** Zo meldt de browser een 401 (niet aangemeld): geen fout van de app. */
+export const NOT_SIGNED_IN = /status of 401 \(Unauthorized\)/
+
 /**
  * In Chromium (de Playwright van het project zelf): de pagina openen, een andere taal kiezen en licht/donker wisselen.
  * Geeft de fouten uit de console terug. Zonder Playwright in het project: niets te controleren.
@@ -29,7 +32,10 @@ export async function browseDev({ root, url }) {
     try {
         const page = await browser.newPage()
         const errors = []
-        page.on('console', message => message.type() === 'error' && errors.push(message.text()))
+        // 401 van de backend is geen fout: zo zegt /api/auth/me dat je niet aangemeld bent
+        page.on('console', message => {
+            if (message.type() === 'error' && !NOT_SIGNED_IN.test(message.text())) errors.push(message.text())
+        })
         page.on('pageerror', error => errors.push(error.message))
         // de eerste keer compileert de dev-server de pagina: ruim wachten
         await page.goto(url, { waitUntil: 'networkidle', timeout: 120_000 })
