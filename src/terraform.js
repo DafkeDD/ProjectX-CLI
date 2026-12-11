@@ -177,7 +177,7 @@ resource "docker_container" "postgres" {
   upload {
     file    = "/docker-entrypoint-initdb.d/10-app.sql"
     content = <<-SQL
-      CREATE ROLE ${appUser(database)} LOGIN PASSWORD '\${var.app_password}';
+      CREATE ROLE ${appUser(database)} LOGIN${database.tenants ? ' CREATEDB' : ''} PASSWORD '\${var.app_password}';
       CREATE DATABASE ${database.name} OWNER ${appUser(database)};
     SQL
   }

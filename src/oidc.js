@@ -4,6 +4,7 @@ import path from 'node:path'
 import { freePort, newPassword, postgresSteps } from './databases/postgres.js'
 import { writeFiles } from './files.js'
 import { suggestName } from './github.js'
+import { tenantFiles } from './databases/tenants-files.js'
 import { run } from './runner.js'
 
 /**
@@ -246,11 +247,20 @@ const config = () => ({
     afterLogin: process.env.OIDC_AFTER_LOGIN ?? 'http://localhost:3000/'
 })
 
+/** Een praktijk (tenant) waarin je de app mag gebruiken, met je rol en de naam van haar database (van Pasport). */
+export interface Tenant {
+    id: string
+    name: string
+    role: 'admin' | 'user'
+    database: string
+}
+
 export interface User {
     sub: string
     name?: string
     email?: string
     organizations?: { name: string; role: string }[]
+    tenants?: Tenant[]
 }
 
 interface Discovery {
@@ -267,7 +277,7 @@ type Jwk = Extract<Parameters<typeof createPublicKey>[0], { format: 'jwk' }>['ke
 const STATE_COOKIE = 'app_oidc_state'
 const SESSION_COOKIE = 'app_session'
 const flows = new Map<string, { verifier: string; nonce: string }>()
-const sessions = new Map<string, { user: User; idToken: string; expires: number }>()
+const sessions = new Map<string, { user: User; idToken: string; expires: number; tenant?: string }>()
 let discovery: Promise<Discovery> | undefined
 
 function openid() {
@@ -311,7 +321,7 @@ async function checkIdToken(idToken: string, nonce: string): Promise<User> {
     const { issuer, clientId } = config()
     if (claims.iss !== issuer || claims.aud !== clientId || claims.nonce !== nonce || Number(claims.exp) < Date.now() / 1000)
         throw new Error('Het ID-token is niet voor deze app')
-    return { sub: claims.sub, name: claims.name, email: claims.email, organizations: claims.organizations }
+    return { sub: claims.sub, name: claims.name, email: claims.email, organizations: claims.organizations, tenants: claims.tenants }
 }
 
 async function start(res: Response, prompt?: string) {
@@ -336,10 +346,21 @@ async function start(res: Response, prompt?: string) {
     res.redirect(url.toString())
 }
 
+function currentSession(req: Request) {
+    const session = sessions.get(readCookie(req, SESSION_COOKIE) ?? '')
+    return session && session.expires > Date.now() ? session : undefined
+}
+
 /** De gebruiker van dit verzoek, of undefined. */
 export function currentUser(req: Request) {
-    const session = sessions.get(readCookie(req, SESSION_COOKIE) ?? '')
-    return session && session.expires > Date.now() ? session.user : undefined
+    return currentSession(req)?.user
+}
+
+/** De praktijk waarin de gebruiker nu werkt (de eerste, of de gekozen via /api/auth/tenant/:id), of undefined. */
+export function currentTenant(req: Request) {
+    const session = currentSession(req)
+    const tenants = session?.user.tenants ?? []
+    return tenants.find(tenant => tenant.id === session?.tenant) ?? tenants[0]
 }
 
 /** De routes, voor elke backend dezelfde: /api/auth/login, /register, /callback, /logout en /me. */
@@ -395,7 +416,17 @@ export const auth = {
     me(req: Request, res: Response) {
         const user = currentUser(req)
         if (!user) return res.status(401).json({ error: 'not-signed-in' })
-        res.json(user)
+        res.json({ ...user, tenant: currentTenant(req) ?? null })
+    },
+
+    /** In een andere praktijk werken (een van de tenants van Pasport): vanaf nu met haar database. */
+    tenant(req: Request, res: Response) {
+        const session = currentSession(req)
+        if (!session) return res.status(401).json({ error: 'not-signed-in' })
+        const tenant = session.user.tenants?.find(item => item.id === req.params.id)
+        if (!tenant) return res.status(404).json({ error: 'unknown-tenant' })
+        session.tenant = tenant.id
+        res.json(tenant)
     }
 }
 `
@@ -411,9 +442,10 @@ authRouter.get('/register', auth.register)
 authRouter.get('/callback', auth.callback)
 authRouter.get('/logout', auth.logout)
 authRouter.get('/me', auth.me)
+authRouter.post('/tenant/:id', auth.tenant)
 `
 
-export const NEST_AUTH_TS = `import { Controller, Get, Req, Res } from '@nestjs/common'
+export const NEST_AUTH_TS = `import { Controller, Get, Post, Req, Res } from '@nestjs/common'
 import type { Request, Response } from 'express'
 import { auth } from './oidc.js'
 
@@ -443,6 +475,11 @@ export class AuthController {
     @Get('me')
     me(@Req() req: Request, @Res() res: Response) {
         return auth.me(req, res)
+    }
+
+    @Post('tenant/:id')
+    tenant(@Req() req: Request, @Res() res: Response) {
+        return auth.tenant(req, res)
     }
 }
 `
@@ -504,6 +541,12 @@ const AUTH_CASES = server => `    // De OIDC-server nagebootst: alleen zijn disc
         expect(denied.body).toEqual({ error: 'access_denied' })
     })
 
+    it('POST /api/auth/tenant/:id zonder aanmelding: 401', async () => {
+        const response = await request(${server}).post('/api/auth/tenant/abc')
+        expect(response.status).toBe(401)
+        expect(response.body).toEqual({ error: 'not-signed-in' })
+    })
+
     it('GET /api/auth/logout zonder sessie: terug naar de app, de sessie-cookie gewist', async () => {
         const response = await request(${server}).get('/api/auth/logout')
         expect(response.status).toBe(302)
@@ -561,21 +604,24 @@ function patch(file, changes) {
 }
 
 /** De stap in de backend: de bestanden, de routes, CORS met cookies, en .env. */
-export function oidcBackendStep({ root, framework, oidc, backendPort }) {
+export function oidcBackendStep({ root, framework, oidc, backendPort, database = null }) {
     return {
         seconds: 1,
-        title: `Aanmelden via ${oidc.mode === 'pasport' ? 'Pasport' : oidc.issuer}: /api/auth (login, register, callback, logout, me)`,
+        title: `Aanmelden via ${oidc.mode === 'pasport' ? 'Pasport' : oidc.issuer}: /api/auth (login, register, callback, logout, me)${database ? ', en één database per praktijk' : ''}`,
         run: async () => {
-            const files = { 'src/auth/oidc.ts': OIDC_TS }
+            const files = { 'src/auth/oidc.ts': OIDC_TS, ...(database ? tenantFiles(framework) : {}) }
             if (framework === 'express') {
                 files['src/routes/auth.ts'] = EXPRESS_AUTH_TS
                 files['test/auth.test.ts'] = authTest('express')
                 files['src/app.ts'] = patch(path.join(root, 'src/app.ts'), [
                     [
                         "import { healthRouter } from './routes/health.js'",
-                        "import { authRouter } from './routes/auth.js'\nimport { healthRouter } from './routes/health.js'"
+                        `import { authRouter } from './routes/auth.js'\n${database ? "import { withTenant } from './auth/tenant.js'\n" : ''}import { healthRouter } from './routes/health.js'`
                     ],
-                    ["app.use('/api/health', healthRouter)", "app.use('/api/health', healthRouter)\n    app.use('/api/auth', authRouter)"],
+                    [
+                        "app.use('/api/health', healthRouter)",
+                        `${database ? '// Eén database per praktijk: elke aanvraag werkt met die van de aangemelde gebruiker\n    app.use(withTenant)\n    ' : ''}app.use('/api/health', healthRouter)\n    app.use('/api/auth', authRouter)`
+                    ],
                     [CORS_FROM, CORS_TO]
                 ])
             } else {
@@ -584,9 +630,18 @@ export function oidcBackendStep({ root, framework, oidc, backendPort }) {
                 files['src/app.module.ts'] = patch(path.join(root, 'src/app.module.ts'), [
                     [
                         "import { AppController } from './app.controller.js'",
-                        "import { AppController } from './app.controller.js'\nimport { AuthController } from './auth/auth.controller.js'"
+                        `import { AppController } from './app.controller.js'\nimport { AuthController } from './auth/auth.controller.js'${database ? "\nimport { TenantMiddleware } from './auth/tenant.middleware.js'" : ''}`
                     ],
-                    ['controllers: [AppController, HealthController', 'controllers: [AppController, HealthController, AuthController']
+                    ['controllers: [AppController, HealthController', 'controllers: [AppController, HealthController, AuthController'],
+                    ...(database
+                        ? [
+                              ["import { Module } from '@nestjs/common'", "import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common'"],
+                              [
+                                  'export class AppModule {}',
+                                  '// Eén database per praktijk: elke aanvraag werkt met die van de aangemelde gebruiker\nexport class AppModule implements NestModule {\n    configure(consumer: MiddlewareConsumer) {\n        consumer.apply(TenantMiddleware).forRoutes(\'*\')\n    }\n}'
+                              ]
+                          ]
+                        : [])
                 ])
                 files['src/main.ts'] = patch(path.join(root, 'src/main.ts'), [[CORS_FROM, CORS_TO]])
             }

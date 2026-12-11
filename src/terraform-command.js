@@ -54,7 +54,14 @@ export function detectProject(dir) {
     const back = dependencies(readJson(path.join(backendDir, 'package.json')))
     const backend = back['@nestjs/core'] ? 'nestjs' : back.express ? 'express' : null
     const name = backend ? databaseName(backendDir) : null
-    return { frontend, frontendAnswers, backend, database: name ? { database: 'postgres', name } : null }
+    // Aanmelden met een database: één database per praktijk (de app maakt ze zelf aan)
+    const tenants = existsSync(path.join(dir, 'backend', 'src', 'database', 'tenants.ts'))
+    return {
+        frontend,
+        frontendAnswers,
+        backend,
+        database: name ? { database: 'postgres', name, ...(tenants && { tenants }) } : null
+    }
 }
 
 /** Het huidige doel, uit de providers in terraform/versions.tf (of null). */

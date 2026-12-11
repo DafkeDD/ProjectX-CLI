@@ -162,7 +162,8 @@ const ident = name => `"${name.replaceAll('"', '""')}"`
 
 /**
  * De database en de approle aanmaken (of bijwerken). De approle mag inloggen en is eigenaar van alleen deze
- * database: geen beheerder, geen nieuwe databases of gebruikers. Niemand anders mag verbinden (behalve beheerders).
+ * database: geen beheerder, geen nieuwe gebruikers. Niemand anders mag verbinden (behalve beheerders). Nieuwe databases
+ * alleen met `database.tenants` (aanmelden met een database): dan maakt de app er één per praktijk.
  */
 export async function provision(database, { connect = connectAdmin } = {}) {
     const role = appRole(database.name)
@@ -171,7 +172,7 @@ export async function provision(database, { connect = connectAdmin } = {}) {
         const literal = client.escapeLiteral(database.appPassword)
         const { rowCount } = await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [role])
         await client.query(
-            `${rowCount ? 'ALTER' : 'CREATE'} ROLE ${ident(role)} WITH LOGIN PASSWORD ${literal} NOSUPERUSER NOCREATEDB NOCREATEROLE`
+            `${rowCount ? 'ALTER' : 'CREATE'} ROLE ${ident(role)} WITH LOGIN PASSWORD ${literal} NOSUPERUSER ${database.tenants ? 'CREATEDB' : 'NOCREATEDB'} NOCREATEROLE`
         )
         const owner = await databaseOwner(client, database.name)
         if (owner && owner !== role) throw new Error(`de database ${database.name} bestaat al en is van ${owner}: kies een andere naam`)

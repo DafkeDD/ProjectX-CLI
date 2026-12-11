@@ -182,8 +182,8 @@ export const express = {
                       ...(connect && { connect })
                   })
                 : []),
-            // Met aanmelden (OIDC): /api/auth en de instellingen in .env
-            ...(oidc ? [oidcBackendStep({ root, framework: 'express', oidc, backendPort: PORT })] : []),
+            // Met aanmelden (OIDC): /api/auth en de instellingen in .env; met een database ook één database per praktijk
+            ...(oidc ? [oidcBackendStep({ root, framework: 'express', oidc, backendPort: PORT, database })] : []),
             // Elk endpoint heeft een test: de regel, npm run check:api en de Stop-hook
             apiTestsStep({ root, projectDir, exec }),
             timed(prettier.install, 8),

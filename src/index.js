@@ -65,6 +65,9 @@ export async function main({
     // Aanmelden (OIDC): een nieuwe Pasport, aansluiten op een bestaande OIDC-server, of niets
     const oidc = await oidcApi.askOidc({ projectDir, prompts, log, backend: !!backend, backendPort: BACKEND_PORT })
 
+    // Aanmelden met een database: één database per praktijk (de app mag dan databases aanmaken)
+    if (database && oidc) database.tenants = true
+
     // Terraform: waar deployen (Docker, Google Cloud, AWS, Azure) of niet. Het skelet wordt aangevuld met wat je koos
     const terraform = await terraformApi.askTerraform({ projectDir, prompts })
 
