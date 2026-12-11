@@ -62,7 +62,7 @@ test('terraform.tfvars zoals terraform fmt het wil: de = onder elkaar', () => {
             .split('\n')
             .filter(line => /^\w+\s+= /.test(line))
             .map(line => line.indexOf('='))
-        assert.equal(columns.length, 3)
+        assert.equal(columns.length, 4)
         assert.equal(new Set(columns).size, 1, file)
     }
 })
@@ -87,7 +87,8 @@ test('het skelet: provider, netwerk, variabelen, voorbeeld en README, ook zonder
     assert.match(files[`${DIR}/versions.tf`], /host = var\.docker_host/)
     assert.match(files[`${DIR}/main.tf`], /resource "docker_network" "app"/)
     assert.doesNotMatch(files[`${DIR}/main.tf`], /docker_container/)
-    assert.match(files[`${DIR}/terraform.tfvars`], /^project = "leeg"$/m)
+    assert.match(files[`${DIR}/terraform.tfvars`], /^project\s+= "leeg"$/m)
+    assert.match(files[`${DIR}/terraform.tfvars`], /^docker_host = ""$/m)
     for (const content of Object.values(files)) assert.ok(balanced(content))
 })
 

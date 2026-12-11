@@ -4,6 +4,7 @@
 import { main, version } from '../src/index.js'
 import { designCommand } from '../src/design-command.js'
 import { styleCommand } from '../src/style-command.js'
+import { terraformCommand } from '../src/terraform-command.js'
 import { nodeVersionError } from '../src/node-version.js'
 
 // Dezelfde Node-versie als de projecten die de CLI maakt (24.7 of nieuwer)
@@ -20,6 +21,9 @@ const HELP = `projectx v${version}
                         stijlen: dafkedd, neutraal, oceaan, roos, bos, terra (zonder naam: kies uit een lijst)
   projectx design       maakt het ProjectX-design verplicht in een bestaand project (Next.js met ProjectX UI):
                         DESIGN.md, npm run check:design en de hook voor Claude (nog eens uitvoeren werkt ze bij)
+  projectx terraform [doel]
+                        zet ./terraform om naar een ander doel: docker, google (Cloud Run) of aws (App Runner)
+                        (zonder doel: kies uit een lijst); je waarden en wachtwoorden blijven
   projectx --version    toont de versie (ook -v)
   projectx --help       toont deze hulp (ook -h)`
 
@@ -29,6 +33,7 @@ const commands = {
     stijl: () => styleCommand({ args }),
     theme: () => styleCommand({ args }),
     design: () => designCommand(),
+    terraform: () => terraformCommand({ args }),
     '--version': () => console.log(version),
     '-v': () => console.log(version),
     '--help': () => console.log(HELP),
