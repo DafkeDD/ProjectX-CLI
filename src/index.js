@@ -65,7 +65,7 @@ export async function main({
     // Aanmelden (OIDC): een nieuwe Pasport, aansluiten op een bestaande OIDC-server, of niets
     const oidc = await oidcApi.askOidc({ projectDir, prompts, log, backend: !!backend, backendPort: BACKEND_PORT })
 
-    // Terraform (Docker): ja of nee. Bij ja vult de CLI het skelet vanzelf aan met wat je hierboven koos
+    // Terraform (Docker): ja of nee (bij ja: vrije poorten op deze pc). Het skelet wordt aangevuld met wat je hierboven koos
     const terraform = await terraformApi.askTerraform({ projectDir, prompts })
 
     // Pushen: nu enkel GitHub, met een naam die je zelf invult (er gebeurt nog niets op GitHub)
@@ -84,7 +84,8 @@ export async function main({
                   frontend: frontend.id,
                   frontendAnswers: answers,
                   backend: backend?.id ?? null,
-                  database
+                  database,
+                  ports: terraform
               })
             : [])
     ])
@@ -108,7 +109,7 @@ export async function main({
         next.push({ label: 'Pasport', lines: pasportNext })
     }
     if (terraform) {
-        for (const line of terraformSummary()) log(`${pc.green('✔')} ${line}`)
+        for (const line of terraformSummary(terraform, { backend: !!backend })) log(`${pc.green('✔')} ${line}`)
         next.push({ label: 'Terraform', lines: ['cd terraform', 'terraform init', 'terraform apply'] })
     }
     // Twee delen: elk in een eigen terminal

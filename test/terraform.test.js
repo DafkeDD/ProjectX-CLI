@@ -12,7 +12,8 @@ import {
     frontendInternalPort,
     projectName,
     terraformFiles,
-    terraformSteps
+    terraformSteps,
+    terraformSummary
 } from '../src/terraform.js'
 
 const QUESTION = 'Wil je een Terraform-script (Docker) aanmaken?'
@@ -21,19 +22,48 @@ const DATABASE = { database: 'postgres', where: 'docker', name: 'shop', port: 54
 /** Telt de accolades: elk blok in HCL moet dicht. */
 const balanced = text => [...text].reduce((open, char) => open + (char === '{') - (char === '}'), 0) === 0
 
-test('de vraag: ja of nee', async () => {
+test('de vraag: ja (met vrije poorten) of nee', async () => {
     for (const [answer, expected] of [
-        ['yes', true],
-        ['no', false]
+        ['yes', { frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT }],
+        ['no', null]
     ]) {
         let asked
-        const result = await askTerraform({ prompts: { select: async config => ((asked = config), answer) } })
+        const result = await askTerraform({
+            prompts: { select: async config => ((asked = config), answer) },
+            portFree: async () => true
+        })
         assert.equal(asked.message, QUESTION)
         assert.deepEqual(
             asked.choices.map(choice => choice.value),
             ['yes', 'no']
         )
-        assert.equal(result, expected)
+        assert.deepEqual(result, expected)
+    }
+})
+
+test('bezette poorten (bv. een webserver op 8080) worden overgeslagen; frontend en backend nooit dezelfde', async () => {
+    const busy = new Set([8080, 8082])
+    const ports = await askTerraform({ prompts: { select: async () => 'yes' }, portFree: async port => !busy.has(port) })
+    assert.deepEqual(ports, { frontendPort: 8081, backendPort: 8083 })
+    const files = terraformFiles({ projectDir: 'X:/shop', frontend: 'nextjs', backend: 'nestjs', ports })
+    assert.match(files[`${DIR}/variables.tf`], /variable "frontend_port"[^}]*default\s+= 8081/)
+    assert.match(files[`${DIR}/variables.tf`], /variable "backend_port"[^}]*default\s+= 8083/)
+    assert.match(files[`${DIR}/variables.tf`], /default\s+= "http:\/\/localhost:8083"/)
+    assert.match(files['frontend/Dockerfile'], /ARG API_URL=http:\/\/localhost:8083/)
+    assert.deepEqual(terraformSummary(ports, { backend: true }), [
+        'Terraform (Docker) in ./terraform: cd terraform, terraform init, terraform apply (frontend op poort 8081, backend op 8083)'
+    ])
+})
+
+test('terraform.tfvars zoals terraform fmt het wil: de = onder elkaar', () => {
+    const files = terraformFiles({ projectDir: 'X:/shop', frontend: 'nextjs', backend: 'nestjs', database: DATABASE })
+    for (const file of ['terraform.tfvars', 'terraform.tfvars.example']) {
+        const columns = files[`${DIR}/${file}`]
+            .split('\n')
+            .filter(line => /^\w+\s+= /.test(line))
+            .map(line => line.indexOf('='))
+        assert.equal(columns.length, 3)
+        assert.equal(new Set(columns).size, 1, file)
     }
 })
 
@@ -189,20 +219,21 @@ test('de wizard: de vraag vóór pushen; bij ja komt Terraform als laatste stap,
                 }
             },
             terraformApi: {
-                askTerraform,
+                askTerraform: options => askTerraform({ ...options, portFree: async () => true }),
                 terraformSteps: options => ((given = options), [{ title: 'terraform' }])
             },
             execute: async steps => executed.push(...steps.map(step => step.title)),
             log: line => lines.push(line)
         })
         assert.equal(asked.indexOf(QUESTION), asked.indexOf('Wil je het project naar een repo pushen?') - 1)
-        assert.equal(result.terraform, answer === 'yes')
+        assert.deepEqual(result.terraform, answer === 'yes' ? { frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT } : null)
         if (answer === 'yes') {
             assert.equal(executed.at(-1), 'terraform')
             assert.equal(given.frontend, 'html')
             assert.equal(given.backend, null)
             assert.equal(given.database, null)
             assert.equal(given.frontendAnswers.styling, 'css')
+            assert.deepEqual(given.ports, { frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT })
             assert.ok(lines.some(line => line.includes('terraform apply')))
         } else {
             assert.ok(!executed.includes('terraform'))

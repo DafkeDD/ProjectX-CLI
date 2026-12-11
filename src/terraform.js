@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
+import { freePort, isPortFree } from './databases/postgres.js'
 import { writeFiles } from './files.js'
 
 /**
@@ -12,16 +13,20 @@ import { writeFiles } from './files.js'
  */
 
 export const DIR = 'terraform'
-/** De poorten op de Docker-host: niet 3000/3001, zodat ze nooit botsen met `npm run dev`. */
+/**
+ * Vanaf deze poorten zoekt de CLI vrije poorten op de Docker-host (8080 is vaak al bezet, bv. door een webserver).
+ * Nooit 3000/3001, zodat ze niet botsen met `npm run dev`.
+ */
 export const FRONTEND_PORT = 8080
 export const BACKEND_PORT = 8081
+const DEFAULT_PORTS = { frontendPort: FRONTEND_PORT, backendPort: BACKEND_PORT }
 /** De poort van de backend in zijn container (zoals bij `npm run dev`). */
 const BACKEND_INTERNAL = 3001
 
 const password = () => randomBytes(24).toString('base64url')
 
-/** De vraag. Geeft true (ja) of false. */
-export async function askTerraform({ prompts }) {
+/** De vraag. Geeft null (nee), of bij ja de vrije poorten voor de frontend en de backend op deze pc. */
+export async function askTerraform({ prompts, portFree = isPortFree }) {
     const choice = await prompts.select({
         message: 'Wil je een Terraform-script (Docker) aanmaken?',
         choices: [
@@ -29,7 +34,10 @@ export async function askTerraform({ prompts }) {
             { name: 'Nee', value: 'no', description: 'geen Terraform' }
         ]
     })
-    return choice === 'yes'
+    if (choice !== 'yes') return null
+    const frontendPort = await freePort(portFree, FRONTEND_PORT)
+    const backendPort = await freePort(async port => port !== frontendPort && (await portFree(port)), frontendPort + 1)
+    return { frontendPort, backendPort }
 }
 
 /** Een naam voor Docker (containers, images, netwerk): kleine letters, cijfers en koppeltekens. */
@@ -60,7 +68,7 @@ provider "docker" {
 }
 `
 
-export const variablesTf = ({ frontend, backend, database }) =>
+export const variablesTf = ({ frontend, backend, database, ports = DEFAULT_PORTS }) =>
     [
         `variable "docker_host" {
   description = "De Docker-host: leeg voor deze pc, of bv. ssh://gebruiker@server"
@@ -77,26 +85,26 @@ variable "project" {
             `variable "frontend_port" {
   description = "De poort van de frontend op de Docker-host"
   type        = number
-  default     = ${FRONTEND_PORT}
+  default     = ${ports.frontendPort}
 }
 `,
         backend &&
             `variable "backend_port" {
   description = "De poort van de backend op de Docker-host"
   type        = number
-  default     = ${BACKEND_PORT}
+  default     = ${ports.backendPort}
 }
 
 variable "frontend_url" {
   description = "Het adres van de frontend, zoals de browser het ziet (voor CORS in de backend)"
   type        = string
-  default     = "http://localhost:${FRONTEND_PORT}"
+  default     = "http://localhost:${ports.frontendPort}"
 }
 
 variable "api_url" {
   description = "Het adres van de backend, zoals de browser het ziet"
   type        = string
-  default     = "http://localhost:${BACKEND_PORT}"
+  default     = "http://localhost:${ports.backendPort}"
 }
 `,
         database &&
@@ -262,17 +270,21 @@ export const outputsTf = ({ frontend, backend }) =>
         .join('\n') || '# Nog niets om te tonen: de CLI vult dit aan zodra er een onderdeel is.\n'
 
 /** terraform.tfvars: de echte waarden (niet in git), met nieuwe wachtwoorden. */
+/** Zoals `terraform fmt` het wil: de = onder elkaar. */
+const assignments = values => {
+    const width = Math.max(...values.map(([key]) => key.length))
+    return values.map(([key, value]) => `${key.padEnd(width)} = "${value}"\n`).join('')
+}
+
 export const tfvars = ({ project, database }) =>
     `# Niet in git (.gitignore). Een server in plaats van deze pc: docker_host = "ssh://gebruiker@server"
-project = "${project}"
-${database ? `postgres_password = "${password()}"\napp_password      = "${password()}"\n` : ''}`
+${assignments([['project', project], ...(database ? [['postgres_password', password()], ['app_password', password()]] : [])])}`
 
 /** Het voorbeeld (wel in git), zonder echte wachtwoorden. */
 export const tfvarsExample = ({ project, database }) =>
     `# Kopieer naar terraform.tfvars en vul aan.
 # docker_host = "ssh://gebruiker@server"
-project = "${project}"
-${database ? 'postgres_password = "WACHTWOORD"\napp_password      = "WACHTWOORD"\n' : ''}`
+${assignments([['project', project], ...(database ? [['postgres_password', 'WACHTWOORD'], ['app_password', 'WACHTWOORD']] : [])])}`
 
 export const README = `# Terraform (Docker)
 
@@ -306,12 +318,12 @@ Dockerfile
 `
 
 /** Next.js: bouwen met het adres van de backend, dan `next start` op 3000. */
-export const nextDockerfile = ({ backend }) => `FROM node:24-alpine AS build
+export const nextDockerfile = ({ backend, ports = DEFAULT_PORTS }) => `FROM node:24-alpine AS build
 WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-${backend ? `ARG API_URL=http://localhost:${BACKEND_PORT}\nENV NEXT_PUBLIC_API_URL=$API_URL\n` : ''}ENV NEXT_TELEMETRY_DISABLED=1
+${backend ? `ARG API_URL=http://localhost:${ports.backendPort}\nENV NEXT_PUBLIC_API_URL=$API_URL\n` : ''}ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 FROM node:24-alpine
@@ -323,7 +335,7 @@ CMD ["npm", "start", "--", "-p", "3000"]
 `
 
 /** HTML: nginx (met Tailwind eerst bouwen). Met een backend wordt zijn adres in js/main.js gezet. */
-export const htmlDockerfile = ({ styling, backend }) =>
+export const htmlDockerfile = ({ styling, backend, ports = DEFAULT_PORTS }) =>
     `${
         styling === 'tailwind'
             ? `FROM node:24-alpine AS build
@@ -339,7 +351,7 @@ RUN npm run build && rm -rf node_modules
 COPY ${styling === 'tailwind' ? '--from=build /app' : '.'} /usr/share/nginx/html/
 ${
     backend
-        ? `ARG API_URL=http://localhost:${BACKEND_PORT}
+        ? `ARG API_URL=http://localhost:${ports.backendPort}
 RUN sed -i "s#http://localhost:${BACKEND_INTERNAL}#$API_URL#g" /usr/share/nginx/html/js/main.js
 `
         : ''
@@ -362,9 +374,16 @@ CMD ["sh", "-c", "${database ? 'npm run db:migrate && ' : ''}${backend === 'nest
  * De bestanden van Terraform, en de Dockerfiles in de mappen van de onderdelen.
  * frontend/backend: de id ('nextjs', 'html', 'nestjs', 'express') of null; database: de antwoorden of null.
  */
-export function terraformFiles({ projectDir, frontend = null, frontendAnswers = {}, backend = null, database = null }) {
+export function terraformFiles({
+    projectDir,
+    frontend = null,
+    frontendAnswers = {},
+    backend = null,
+    database = null,
+    ports = DEFAULT_PORTS
+}) {
     const project = projectName(projectDir)
-    const parts = { frontend, backend, database }
+    const parts = { frontend, backend, database, ports }
     const files = {
         [`${DIR}/versions.tf`]: VERSIONS_TF,
         [`${DIR}/variables.tf`]: variablesTf(parts),
@@ -377,8 +396,8 @@ export function terraformFiles({ projectDir, frontend = null, frontendAnswers = 
     if (frontend) {
         files['frontend/Dockerfile'] =
             frontend === 'html'
-                ? htmlDockerfile({ styling: frontendAnswers.styling, backend })
-                : nextDockerfile({ backend })
+                ? htmlDockerfile({ styling: frontendAnswers.styling, backend, ports })
+                : nextDockerfile({ backend, ports })
         files['frontend/.dockerignore'] = DOCKERIGNORE
     }
     if (backend) {
@@ -398,12 +417,12 @@ terraform/terraform.tfvars
 `
 
 /** De stap: de bestanden schrijven en de .gitignore in de projectmap aanvullen. */
-export const terraformSteps = ({ projectDir, frontend, frontendAnswers, backend, database }) => [
+export const terraformSteps = ({ projectDir, frontend, frontendAnswers, backend, database, ports }) => [
     {
         seconds: 1,
         title: 'Terraform (Docker) klaarzetten in ./terraform',
         run: async () => {
-            await writeFiles(projectDir, terraformFiles({ projectDir, frontend, frontendAnswers, backend, database }))
+            await writeFiles(projectDir, terraformFiles({ projectDir, frontend, frontendAnswers, backend, database, ports }))
             const ignore = path.join(projectDir, '.gitignore')
             if (!existsSync(ignore) || !readFileSync(ignore, 'utf8').includes('terraform/.terraform/'))
                 appendFileSync(ignore, GITIGNORE)
@@ -411,4 +430,6 @@ export const terraformSteps = ({ projectDir, frontend, frontendAnswers, backend,
     }
 ]
 
-export const terraformSummary = () => ['Terraform (Docker) in ./terraform: cd terraform, terraform init, terraform apply']
+export const terraformSummary = ({ frontendPort, backendPort } = DEFAULT_PORTS, { backend = true } = {}) => [
+    `Terraform (Docker) in ./terraform: cd terraform, terraform init, terraform apply (frontend op poort ${frontendPort}${backend ? `, backend op ${backendPort}` : ''})`
+]
