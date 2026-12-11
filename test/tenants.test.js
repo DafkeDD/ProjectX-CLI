@@ -40,6 +40,10 @@ test('één database per praktijk: de bestanden (NestJS met een middleware, Expr
     assert.match(TENANTS_TS, /checkName\(name\)\n\s+await register\(\)/)
     assert.match(TENANTS_TS, /CREATE DATABASE "\$\{name\}"/)
     assert.match(TENANTS_TS, /REVOKE ALL ON DATABASE/)
+    // Aangemeld zonder praktijk (geen licentie): 403, nooit de gewone database; aanmelden en health blijven open
+    const middleware = tenantFiles('express')['src/auth/tenant.ts']
+    assert.match(middleware, /const OPEN = \['\/api\/auth', '\/api\/health'\]/)
+    assert.match(middleware, /res\.status\(403\)\.json\(\{ error: 'no-license' \}\)/)
 })
 
 test('aanmelden: de praktijken van Pasport in de sessie, de huidige praktijk, en wisselen via /api/auth/tenant/:id', () => {
