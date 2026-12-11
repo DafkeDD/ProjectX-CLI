@@ -7,6 +7,7 @@ import { askDatabase, databases } from './databases/index.js'
 import { askPush, pushSteps, repoUrl } from './github.js'
 import { PORT as BACKEND_PORT } from './backends/nestjs.js'
 import { askOidc, oidcSummary, pasportNext, pasportSteps } from './oidc.js'
+import { askTerraform, terraformSteps, terraformSummary } from './terraform.js'
 import { runSteps } from './progress.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
@@ -35,7 +36,8 @@ export async function main({
     execute = steps => runSteps(steps, { log }),
     log = console.log,
     github = { askPush, pushSteps },
-    oidcApi = { askOidc, pasportSteps }
+    oidcApi = { askOidc, pasportSteps },
+    terraformApi = { askTerraform, terraformSteps }
 } = {}) {
     log(pc.bold('\nProjectX CLI') + pc.dim(` v${version}`))
     log(pc.dim(`Projectmap: ${projectDir}\n`))
@@ -63,6 +65,9 @@ export async function main({
     // Aanmelden (OIDC): een nieuwe Pasport, aansluiten op een bestaande OIDC-server, of niets
     const oidc = await oidcApi.askOidc({ projectDir, prompts, log, backend: !!backend, backendPort: BACKEND_PORT })
 
+    // Terraform (Docker): ja of nee. Bij ja vult de CLI het skelet vanzelf aan met wat je hierboven koos
+    const terraform = await terraformApi.askTerraform({ projectDir, prompts })
+
     // Pushen: nu enkel GitHub, met een naam die je zelf invult (er gebeurt nog niets op GitHub)
     const push = await github.askPush({ projectDir, prompts, log })
 
@@ -71,7 +76,17 @@ export async function main({
     await execute([
         ...(oidc?.mode === 'pasport' ? oidcApi.pasportSteps({ projectDir, oidc, backendPort: BACKEND_PORT }) : []),
         ...(backend?.steps?.({ projectDir, answers: backendAnswers, database, oidc }) ?? []),
-        ...(frontend.steps?.({ projectDir, answers }) ?? [])
+        ...(frontend.steps?.({ projectDir, answers }) ?? []),
+        // Als laatste: de Dockerfiles komen in de mappen van de frontend en de backend
+        ...(terraform
+            ? terraformApi.terraformSteps({
+                  projectDir,
+                  frontend: frontend.id,
+                  frontendAnswers: answers,
+                  backend: backend?.id ?? null,
+                  database
+              })
+            : [])
     ])
 
     const next = []
@@ -91,6 +106,10 @@ export async function main({
     if (oidc?.mode === 'pasport') {
         if (!backend) for (const line of oidcSummary(oidc, BACKEND_PORT).slice(0, 1)) log(`${pc.green('✔')} ${line}`)
         next.push({ label: 'Pasport', lines: pasportNext })
+    }
+    if (terraform) {
+        for (const line of terraformSummary()) log(`${pc.green('✔')} ${line}`)
+        next.push({ label: 'Terraform', lines: ['cd terraform', 'terraform init', 'terraform apply'] })
     }
     // Twee delen: elk in een eigen terminal
     for (const { label, lines } of next) {
@@ -115,5 +134,5 @@ export async function main({
             log(`\n${pc.green('✔')} Gepusht naar ${pc.bold(repoUrl(push))}\n`)
         }
     }
-    return { frontend, answers, backend, backendAnswers, database, oidc, push, pushed }
+    return { frontend, answers, backend, backendAnswers, database, oidc, terraform, push, pushed }
 }

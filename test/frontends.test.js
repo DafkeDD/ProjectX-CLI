@@ -24,10 +24,11 @@ const BACKEND = 'Welke backend wil je installeren?'
 const PUSH = 'Wil je het project naar een repo pushen?'
 const DATABASE = 'Welke database wil je gebruiken?'
 const OIDC = 'Wil je aanmelden via een OIDC-server (Pasport)?'
+const TERRAFORM = 'Wil je een Terraform-script (Docker) aanmaken?'
 
 /** Zonder backend of push in `answers`: geen backend, niet pushen. `steps` krijgt alle stappen die uitgevoerd zouden worden. */
 const run = (answers, lines = [], steps = []) => {
-    const prompts = fakePrompts({ [BACKEND]: 'none', [DATABASE]: 'none', [OIDC]: 'none', [PUSH]: 'none', ...answers })
+    const prompts = fakePrompts({ [BACKEND]: 'none', [DATABASE]: 'none', [OIDC]: 'none', [TERRAFORM]: 'no', [PUSH]: 'none', ...answers })
     return main({
         projectDir: 'X:/test',
         execute: async all => steps.push(...all),
@@ -47,7 +48,7 @@ test('de eerste vraag is welke frontend: Next.js of HTML', async () => {
 
 test('Next.js: frontend, dan plain CSS of Tailwind, dan de stijl (ProjectX UI is verplicht, geen vraag)', async () => {
     const { prompts, asked, answers } = await run({ [FRONTEND]: 'nextjs', [STYLING]: 'css', [STYLE]: 'oceaan' })
-    assert.deepEqual(asked, [FRONTEND, STYLING, STYLE, BACKEND, OIDC, PUSH])
+    assert.deepEqual(asked, [FRONTEND, STYLING, STYLE, BACKEND, OIDC, TERRAFORM, PUSH])
     assert.ok(!asked.includes(UI))
     assert.equal(answers.ui, true)
     assert.deepEqual(
@@ -65,7 +66,7 @@ test('Next.js: frontend, dan plain CSS of Tailwind, dan de stijl (ProjectX UI is
 test('HTML: geen ProjectX UI-vraag (de projectx-ui CLI kopieert React-componenten)', async () => {
     const lines = []
     const result = await run({ [FRONTEND]: 'html', [STYLING]: 'css', [STYLE]: 'bos' }, lines)
-    assert.deepEqual(result.asked, [FRONTEND, STYLING, STYLE, BACKEND, OIDC, PUSH])
+    assert.deepEqual(result.asked, [FRONTEND, STYLING, STYLE, BACKEND, OIDC, TERRAFORM, PUSH])
     assert.equal(result.frontend, frontends.html)
     assert.equal(result.answers.styling, 'css')
     assert.equal(result.answers.palette, 'bos')
