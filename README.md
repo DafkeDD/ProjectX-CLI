@@ -136,6 +136,26 @@ De voorbeeldtabel `notes` met API-routes (in NestJS en Express dezelfde), getest
 
 De startpagina toont dan "Backend en database verbonden" (of "Database niet bereikbaar").
 
+### Alles via een ticket
+
+Altijd, zonder te vragen, krijgt de projectmap de regels om met tickets (GitHub Issues) te werken, zodat Claude (en
+jij) elke wijziging kan nakijken tegen wat er gevraagd was:
+
+- **`CLAUDE.md`**: eerst een ticket met acceptatiecriteria, één ticket = één branch = één PR (`Closes #12`), eerst de
+  test en dan de code, alles groen (`npm test`) vóór elke commit. Een bestaande `CLAUDE.md` houdt zijn inhoud.
+- **Issue-sjablonen** `Functie` en `Fout` (`.github/ISSUE_TEMPLATE`), elk met een verplicht veld **Acceptatiecriteria**
+  (`- [ ] Klaar als …`). Een leeg ticket kan niet.
+- **PR-sjabloon** met `Closes #` en een checklist: tests, `check:tests`, `check:api`, `check:design`, docs,
+  schermafdrukken.
+- **De controle Ticket** (`.github/workflows/ticket.yml`) op elke PR: faalt zonder `Closes #n`, als het ticket geen
+  acceptatiecriteria heeft, of als de checklist niet afgevinkt is (een draft mag). Bij de merge sluit het ticket
+  vanzelf, ook als de PR naar `developer` gaat. Een vrijgave (`developer` → `qa` → `acc` → `main`) heeft geen ticket
+  nodig.
+
+Bij een push maakt de CLI ook de branch `developer` (de standaardbranch) en de labels `functie` en `fout`. Zet daarna in
+GitHub de branch rules aan (Settings → Rules): mergen naar `developer`, `qa`, `acc` en `main` enkel via een PR met de
+controles groen. Op een privérepo kan dat pas met GitHub Pro.
+
 ### Pushen naar GitHub
 
 Na de backend (en de database) vraagt de CLI of je het project naar een repo wilt pushen. Voorlopig kan dat alleen naar **GitHub**, met
@@ -143,12 +163,14 @@ de GitHub CLI (`gh`, ingelogd met `gh auth login`). Je vult zelf de naam van de 
 naam die al bestaat op je account wordt geweigerd. Pas na de installatie vraagt de CLI "Wil je nu pushen?". Bij ja:
 `git init` (branch `main`), een `.gitignore` in de projectmap (zonder `node_modules`, builds en testrapporten), de
 eerste commit en `gh repo create <naam> --private --push`. De repo is privé en bevat frontend en backend samen. Staat
-`gh` niet op je pc, of ben je niet ingelogd, dan zegt de CLI wat je moet doen en installeert hij zonder push.
+`gh` niet op je pc, of ben je niet ingelogd, dan zegt de CLI wat je moet doen en installeert hij zonder push. Na de
+push: de branch `developer` wordt de standaardbranch, en de labels `functie` en `fout` voor de tickets.
 
 ```
 bin/cli.js            # voordeur: leest het argument en start het juiste commando
 src/index.js          # de wizard (vragen en verloop)
 src/github.js         # pushen naar GitHub: de vragen, git init, de eerste commit en gh repo create
+src/tickets.js        # alles via een ticket: CLAUDE.md, issue- en PR-sjablonen, de controle Ticket (tickets/ticket.yml)
 src/prompts.js        # de vragen (laag rond @inquirer/prompts)
 src/runner.js         # voert commando's (npx, npm) stil uit
 src/frontends/        # de keuzes van de frontendvraag: index.js is de lijst, één bestand per frontend (+ talen)
@@ -177,7 +199,8 @@ npm start      # de CLI vanuit de broncode
 npm test
 ```
 
-`developer` is de standaardbranch; `main` is voor releases.
+`developer` is de standaardbranch; `main` is voor releases. Ook voor de CLI zelf geldt: alles via een ticket (zie
+`CLAUDE.md`), en de CI draait `npm test` op elke PR.
 
 ## Licentie
 

@@ -82,7 +82,7 @@ test('namen: het voorstel uit de map en wat GitHub toelaat', () => {
     assert.equal(repoUrl({ owner: 'DafkeDD', name: 'x' }), 'https://github.com/DafkeDD/x')
 })
 
-test('de push: git init, .gitignore, de eerste commit (echte git), dan gh repo create --private --push', async () => {
+test('de push: git init, .gitignore, de eerste commit (echte git), gh repo create --private --push, dan developer en de ticketlabels', async () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'projectx-push-'))
     try {
         writeFileSync(path.join(dir, 'README.md'), '# test\n')
@@ -90,9 +90,11 @@ test('de push: git init, .gitignore, de eerste commit (echte git), dan gh repo c
         mkdirSync(path.join(dir, 'backend'))
         writeFileSync(path.join(dir, 'backend', 'tsconfig.build.tsbuildinfo'), '{}')
         const gh = []
-        // git echt (in de tijdelijke map), gh nagebootst
+        // git echt (in de tijdelijke map), gh en git push nagebootst (er is geen echte remote)
         const exec = (cmd, args, options) =>
-            cmd === 'git'
+            cmd === 'git' && args[0] === 'push'
+                ? fakeGh(gh)(cmd, args, options)
+                : cmd === 'git'
                 ? run('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', ...args], options)
                 : fakeGh(gh)(cmd, args, options)
         for (const step of pushSteps({ projectDir: dir, push: { owner: 'DafkeDD', name: 'nieuw' }, exec })) await step.run()
@@ -103,7 +105,13 @@ test('de push: git init, .gitignore, de eerste commit (echte git), dan gh repo c
         assert.equal(git('branch', '--show-current'), 'main')
         assert.equal(git('log', '--format=%s'), 'Eerste versie (ProjectX CLI)')
         assert.deepEqual(git('ls-files').split('\n').sort(), ['.gitignore', 'README.md'])
-        assert.deepEqual(gh, ['gh repo create nieuw --private --source . --remote origin --push'])
+        assert.deepEqual(gh, [
+            'gh repo create nieuw --private --source . --remote origin --push',
+            'git push origin HEAD:refs/heads/developer',
+            'gh api -X PATCH repos/DafkeDD/nieuw -f default_branch=developer',
+            'gh label create functie --repo DafkeDD/nieuw --color 1d76db --description Nieuwe functie of verbetering --force',
+            'gh label create fout --repo DafkeDD/nieuw --color d73a4a --description Iets werkt niet zoals het hoort --force'
+        ])
     } finally {
         rmSync(dir, { recursive: true, force: true })
     }

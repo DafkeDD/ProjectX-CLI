@@ -1,0 +1,38 @@
+name: Fout
+description: Iets werkt niet zoals het hoort
+title: '[Fout] '
+labels: [fout]
+body:
+    - type: textarea
+      id: wat
+      attributes:
+          label: Wat gebeurt er?
+      validations:
+          required: true
+    - type: textarea
+      id: verwacht
+      attributes:
+          label: Wat verwacht je?
+      validations:
+          required: true
+    - type: textarea
+      id: stappen
+      attributes:
+          label: Stappen om het te zien
+          value: |
+              1.
+              2.
+    - type: textarea
+      id: criteria
+      attributes:
+          label: Acceptatiecriteria
+          description: Wanneer is het opgelost?
+          value: |
+              - [ ] Een test toont de fout (faalt vóór de fix) en slaagt na de fix
+              - [ ] Klaar als …
+      validations:
+          required: true
+    - type: textarea
+      id: extra
+      attributes:
+          label: Schermafdruk of foutmelding

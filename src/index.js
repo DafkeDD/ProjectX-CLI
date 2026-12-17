@@ -9,6 +9,7 @@ import { PORT as BACKEND_PORT } from './backends/nestjs.js'
 import { askOidc, oidcSummary, pasportNext, pasportSteps } from './oidc.js'
 import { askTerraform, terraformNext, terraformSteps, terraformSummary } from './terraform.js'
 import { runSteps } from './progress.js'
+import { ticketsStep } from './tickets.js'
 
 export const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
 
@@ -80,6 +81,8 @@ export async function main({
         ...(oidc?.mode === 'pasport' ? oidcApi.pasportSteps({ projectDir, oidc, backendPort: BACKEND_PORT }) : []),
         ...(backend?.steps?.({ projectDir, answers: backendAnswers, database, oidc }) ?? []),
         ...(frontend.steps?.({ projectDir, answers }) ?? []),
+        // Altijd: alles via een ticket (CLAUDE.md, issue- en PR-sjablonen, de controle Ticket op elke PR)
+        ticketsStep({ projectDir }),
         // Als laatste: de Dockerfiles komen in de mappen van de frontend en de backend
         ...(terraform
             ? terraformApi.terraformSteps({

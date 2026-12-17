@@ -1,0 +1,74 @@
+# Eén ticket = één branch = één PR. Deze controle faalt als een PR niet naar een ticket verwijst ("Closes #12"), als
+# dat ticket geen acceptatiecriteria heeft, of als de checklist van de PR nog niet afgevinkt is (behalve bij een draft).
+# Bij een merge sluit het ticket vanzelf, ook als de PR niet naar de standaardbranch gaat.
+# Een vrijgave (developer/develop -> qa -> acc -> main) heeft geen ticket nodig.
+name: Ticket
+
+on:
+    pull_request:
+        types: [opened, edited, synchronize, reopened, ready_for_review, closed]
+
+permissions:
+    contents: read
+    issues: write
+    pull-requests: read
+
+jobs:
+    ticket:
+        name: Ticket
+        if: github.event.action != 'closed'
+        runs-on: ubuntu-latest
+        steps:
+            - name: PR verwijst naar een ticket met acceptatiecriteria, en de checklist is afgevinkt
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  REPO: ${{ github.repository }}
+                  BODY: ${{ github.event.pull_request.body }}
+                  HEAD: ${{ github.head_ref }}
+                  DRAFT: ${{ github.event.pull_request.draft }}
+              run: |
+                  case "$HEAD" in developer|develop|qa|acc|main) echo "Vrijgave vanaf $HEAD: geen ticket nodig"; exit 0;; esac
+                  body=$(printf '%s' "$BODY" | tr -d '\r')
+                  nums=$(printf '%s' "$body" | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -oE '[0-9]+' | sort -u || true)
+                  if [ -z "$nums" ]; then
+                      echo "::error::Zet 'Closes #<nummer>' in de beschrijving van de PR. Nog geen ticket? Maak er eerst een (New issue)."
+                      exit 1
+                  fi
+                  for n in $nums; do
+                      json=$(gh api "repos/$REPO/issues/$n" 2>/dev/null) || { echo "::error::Ticket #$n bestaat niet"; exit 1; }
+                      if [ "$(jq -r '.pull_request != null' <<<"$json")" = true ]; then echo "::error::#$n is een PR, geen ticket"; exit 1; fi
+                      if ! jq -r '.body // ""' <<<"$json" | tr -d '\r' | grep -qE '^\s*[-*] \[[ xX]\] '; then
+                          echo "::error::Ticket #$n heeft geen acceptatiecriteria (regels '- [ ] Klaar als ...')"
+                          exit 1
+                      fi
+                      echo "Ticket #$n: $(jq -r .title <<<"$json")"
+                  done
+                  open=$(printf '%s\n' "$body" | grep -E '^\s*[-*] \[ \] ' || true)
+                  if [ "$DRAFT" != true ] && [ -n "$open" ]; then
+                      echo "::error::Nog niet afgevinkt in de PR (wat niet van toepassing is: aanvinken met n.v.t.):"
+                      printf '%s\n' "$open"
+                      exit 1
+                  fi
+                  echo "In orde"
+
+    sluiten:
+        name: Ticket sluiten bij merge
+        if: github.event.action == 'closed' && github.event.pull_request.merged
+        runs-on: ubuntu-latest
+        steps:
+            - name: Tickets uit "Closes #n" sluiten
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  REPO: ${{ github.repository }}
+                  BODY: ${{ github.event.pull_request.body }}
+                  PR: ${{ github.event.pull_request.number }}
+                  BASE: ${{ github.event.pull_request.base.ref }}
+              run: |
+                  nums=$(printf '%s' "$BODY" | tr -d '\r' | grep -oiE '(close[sd]?|fix(e[sd])?|resolve[sd]?) +#[0-9]+' | grep -oE '[0-9]+' | sort -u || true)
+                  for n in $nums; do
+                      state=$(gh api "repos/$REPO/issues/$n" --jq .state 2>/dev/null) || continue
+                      [ "$state" = open ] || continue
+                      gh api -X POST "repos/$REPO/issues/$n/comments" -f body="Klaar: gemerged in \`$BASE\` met #$PR." >/dev/null
+                      gh api -X PATCH "repos/$REPO/issues/$n" -f state=closed -f state_reason=completed >/dev/null
+                      echo "Ticket #$n gesloten"
+                  done

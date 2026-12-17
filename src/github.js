@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { run } from './runner.js'
+import { DEV_BRANCH, TICKET_LABELS } from './tickets.js'
 
 /**
  * Het project naar GitHub pushen (met de GitHub CLI, `gh`). Drie vragen, in deze volgorde:
@@ -119,6 +120,19 @@ export function pushSteps({ projectDir, push, exec = run }) {
                 exec('gh', ['repo', 'create', push.name, '--private', '--source', '.', '--remote', 'origin', '--push'], {
                     cwd: projectDir
                 })
+        },
+        {
+            seconds: 4,
+            title: `Werken met tickets: branch ${DEV_BRANCH} (standaard) en de labels functie en fout`,
+            run: async () => {
+                const repo = `${push.owner}/${push.name}`
+                await git('push', 'origin', `HEAD:refs/heads/${DEV_BRANCH}`)
+                await exec('gh', ['api', '-X', 'PATCH', `repos/${repo}`, '-f', `default_branch=${DEV_BRANCH}`], { cwd: projectDir })
+                for (const label of TICKET_LABELS)
+                    await exec('gh', ['label', 'create', label.name, '--repo', repo, '--color', label.color, '--description', label.description, '--force'], {
+                        cwd: projectDir
+                    })
+            }
         }
     ]
 }
