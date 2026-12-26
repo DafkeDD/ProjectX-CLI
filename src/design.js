@@ -43,6 +43,10 @@ stopt niet zolang het faalt.
 7. **Hetzelfde gedrag.** Thema, stijl en taal kies je in Instellingen (rechtsboven); een lege lijst
    toont een \`EmptyState\`, laden een \`Spinner\` of \`Skeleton\`, een fout een \`Alert\`, iets bevestigen een
    \`Dialog\` of \`AlertDialog\`.
+8. **Altijd een rondleiding.** Wie de app voor het eerst gebruikt (met aanmelden: zich voor het eerst aanmeldt), ziet een
+   rondleiding (\`src/components/app/tour.tsx\`). Ze is altijd over te slaan, komt daarna niet meer vanzelf en start opnieuw
+   via rechtsboven. Een nieuwe pagina in \`src/lib/nav.ts\` is vanzelf een stap; zet haar tekst in
+   \`app.tour.steps.<label>\` (\`title\` en \`body\`), in de vier talen. Nooit weghalen.
 
 ## Uitzonderingen
 
@@ -71,7 +75,8 @@ Elke app van ProjectX ziet er hetzelfde uit. Voor je iets aan het scherm verande
    (\`var(--accent)\`, \`bg-accent\`, \`text-text-2\` ...). Nooit een andere bibliotheek, icoonset, vaste kleur of eigen
    lettertype.
 3. Elke pagina staat in de schil (\`<AppFrame>\` in de layout): een nieuwe pagina krijgt een regel in
-   \`src/lib/nav.ts\`, nooit een eigen zijbalk of bovenbalk.
+   \`src/lib/nav.ts\`, nooit een eigen zijbalk of bovenbalk, en een stap in de rondleiding
+   (\`app.tour.steps.<label>\`).
 4. Zet elke nieuwe tekst in de vier talen (\`messages/en.json\`, \`nl.json\`, \`fr.json\`, \`de.json\`).
 5. Kijk na in licht en donker, op desktop en op een gsm.
 6. Voer daarna \`npm run check:design\` uit in ./frontend. Een wijziging is pas klaar als die slaagt; de Stop-hook van

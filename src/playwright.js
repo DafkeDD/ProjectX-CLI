@@ -4,6 +4,7 @@ import path from 'node:path'
 import { addScripts, removeEmptyCache, writeFiles } from './files.js'
 import { API_URL } from './backends/index.js'
 import { LOCALES } from './frontends/nextjs-intl.js'
+import { tourSpec } from './frontends/nextjs-tour.js'
 import { writeTestsRule } from './tests.js'
 
 /**
@@ -159,7 +160,7 @@ test('niet aangemeld: de knop Aanmelden gaat naar de backend', async ({ page }) 
 
 test('aangemeld: het menu rechtsboven toont wie, opent Instellingen, en afmelden gaat naar de backend', async ({ page }) => {
     await page.route('**/api/auth/me', route =>
-        route.fulfill({ json: { name: 'Jan Specimen', email: 'jan@example.test' } })
+        route.fulfill({ json: { name: 'Jan Specimen', email: 'jan@example.test', tourSeen: true } })
     )
     await page.goto('/')
     await expect(page.getByTestId('account-sign-in')).toHaveCount(0)
@@ -372,7 +373,10 @@ ${LOCALES.map(locale => `import ${locale} from '../messages/${locale}.json'`).jo
 
 const MESSAGES = { ${LOCALES.join(', ')} }
 const LOCALES = Object.keys(MESSAGES) as (keyof typeof MESSAGES)[]
-${routeBackend(backend)}${checks(true)}
+${routeBackend(backend)}
+// De rondleiding ligt over de app: hier is ze al gezien (e2e/tour.spec.ts test ze zelf)
+test.beforeEach(({ context }) => context.addInitScript(() => localStorage.setItem('app-tour-seen:', '1')))
+${checks(true)}
 for (const locale of LOCALES) {
     test(\`startpagina in het \${locale.toUpperCase()}\`, async ({ page, context }, testInfo) => {
         // next-intl onthoudt de taal in de cookie NEXT_LOCALE
@@ -480,7 +484,8 @@ export function playwrightFiles({ frontend, messages, backend = false }) {
         return {
             // Een productiebuild: zoals online, en zonder de knop van de dev-server in de screenshots
             'playwright.config.ts': config(`npm run build && npm run start -- -p ${E2E_PORT}`, backend),
-            'e2e/home.spec.ts': nextSpec({ backend })
+            'e2e/home.spec.ts': nextSpec({ backend }),
+            'e2e/tour.spec.ts': tourSpec({ backend, locales: LOCALES, port: E2E_PORT, route: routeBackend(backend) })
         }
     return {
         'playwright.config.mjs': config('node e2e/serve.mjs', backend),

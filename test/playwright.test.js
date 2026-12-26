@@ -10,7 +10,7 @@ const pick = (files, part) => Object.entries(files).find(([name]) => name.includ
 
 test('Next.js: TypeScript-test met de teksten uit messages/*.json, tegen een productiebuild', () => {
     const files = playwrightFiles({ frontend: 'nextjs' })
-    assert.deepEqual(Object.keys(files).sort(), ['e2e/home.spec.ts', 'playwright.config.ts'])
+    assert.deepEqual(Object.keys(files).sort(), ['e2e/home.spec.ts', 'e2e/tour.spec.ts', 'playwright.config.ts'])
     for (const locale of ['en', 'nl', 'fr', 'de'])
         assert.match(files['e2e/home.spec.ts'], new RegExp(`import ${locale} from '../messages/${locale}.json'`))
     assert.match(files['e2e/home.spec.ts'], /NEXT_LOCALE/)

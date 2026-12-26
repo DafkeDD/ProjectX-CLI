@@ -329,6 +329,43 @@ describe('één database per praktijk (tegen de echte database)', () => {
 })
 `
 
+/** Wie de rondleiding al zag, per gebruiker (in de gewone database: wie in twee praktijken werkt, ziet ze één keer). */
+const TOUR_TS = `import { db } from '../database/db.js'
+
+/**
+ * De rondleiding bij de eerste aanmelding: wie ze zag (afgerond of overgeslagen), krijgt ze niet meer vanzelf, op geen
+ * enkel toestel. In de gewone database: wie in twee praktijken werkt, ziet ze één keer.
+ */
+let ready: Promise<unknown> | undefined
+
+function table() {
+    ready ??= db.main.execute(\`CREATE TABLE IF NOT EXISTS tour_seen (
+    sub text PRIMARY KEY,
+    seen_at timestamptz NOT NULL DEFAULT now()
+)\`)
+    ready.catch(() => (ready = undefined))
+    return ready
+}
+
+export const tour = {
+    async seen(sub: string) {
+        await table()
+        return !!(await db.main.one('SELECT 1 FROM tour_seen WHERE sub = $1', [sub]))
+    },
+
+    async markSeen(sub: string) {
+        await table()
+        await db.main.execute('INSERT INTO tour_seen (sub) VALUES ($1) ON CONFLICT DO NOTHING', [sub])
+    },
+
+    /** Weer een eerste aanmelding (voor de tests). */
+    async forget(sub: string) {
+        await table()
+        await db.main.execute('DELETE FROM tour_seen WHERE sub = $1', [sub])
+    }
+}
+`
+
 /** De bestanden voor één database per praktijk (bovenop die van PostgreSQL). */
 export const tenantFiles = framework => ({
     'src/database/db.ts': TENANT_DB_TS,
@@ -336,6 +373,7 @@ export const tenantFiles = framework => ({
     'src/database/migrate.ts': TENANT_MIGRATE_TS,
     'src/database/tenants.ts': TENANTS_TS,
     'src/auth/tenant.ts': TENANT_MIDDLEWARE_TS,
+    'src/auth/tour.ts': TOUR_TS,
     ...(framework === 'nestjs'
         ? { 'src/auth/tenant.middleware.ts': NEST_TENANT_MIDDLEWARE_TS, 'test/tenants.e2e-spec.ts': TENANT_TEST_TS }
         : { 'test/tenants.test.ts': TENANT_TEST_TS })

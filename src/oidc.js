@@ -500,7 +500,7 @@ export class AuthController {
 `
 
 /** De tests van /api/auth: elke route (login, register, callback, logout, me), zonder echte OIDC-server. */
-const AUTH_CASES = server => `    // De OIDC-server nagebootst: alleen zijn discovery is nodig voor deze routes
+const AUTH_CASES = (server, tour) => `    // De OIDC-server nagebootst: alleen zijn discovery is nodig voor deze routes
     const realFetch = globalThis.fetch
     const DISCOVERY = {
         issuer: 'https://pasport.test',
@@ -568,21 +568,25 @@ const AUTH_CASES = server => `    // De OIDC-server nagebootst: alleen zijn disc
         expect(response.headers.location).not.toContain('pasport.test')
         expect(String(response.headers['set-cookie'])).toContain('app_session=;')
     })
+${tour ? TOUR_CASES(server) : ''}`
+
+const TOUR_IMPORTS = `import { generateKeyPairSync, sign } from 'node:crypto'
+import { tour } from '../src/auth/tour.js'
 `
 
 /** De tests van /api/auth (Express: Vitest; NestJS: de e2e-tests van Nest). */
-export const authTest = framework =>
+export const authTest = (framework, { tour = false } = {}) =>
     framework === 'express'
-        ? `import request from 'supertest'
+        ? `${tour ? TOUR_IMPORTS : ''}import request from 'supertest'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createApp } from '../src/app.js'
 
 describe('aanmelden (OIDC)', () => {
     const app = createApp()
 
-${AUTH_CASES('app')}})
+${AUTH_CASES('app', tour)}})
 `
-        : `import { Test } from '@nestjs/testing'
+        : `${tour ? TOUR_IMPORTS : ''}import { Test } from '@nestjs/testing'
 import type { INestApplication } from '@nestjs/common'
 import request from 'supertest'
 import { App } from 'supertest/types.js'
@@ -601,7 +605,7 @@ describe('/api/auth (e2e)', () => {
         await app.close()
     })
 
-${AUTH_CASES('app.getHttpServer()')}})
+${AUTH_CASES('app.getHttpServer()', tour)}})
 `
 
 // CORS met cookies: de frontend vraagt /api/auth/me met credentials
@@ -618,16 +622,104 @@ function patch(file, changes) {
     return text
 }
 
+/** Vervangt stukken van een sjabloon (elk stuk moet er precies één keer in staan). */
+function change(text, changes) {
+    for (const [from, to] of changes) {
+        if (text.split(from).length !== 2) throw new Error(`Sjabloon: "${from}" niet precies één keer gevonden`)
+        text = text.replace(from, () => to)
+    }
+    return text
+}
+
+/** Met een database onthoudt de backend per gebruiker of de rondleiding gezien is: tourSeen in /me en POST /api/auth/tour. */
+const oidcWithTour = () =>
+    change(OIDC_TS, [
+        ["import type { Request, Response } from 'express'\n", "import type { Request, Response } from 'express'\nimport { tour } from './tour.js'\n"],
+        ['    me(req: Request, res: Response) {', '    async me(req: Request, res: Response) {'],
+        [
+            '            // Waar de praktijk licenties koopt',
+            '            // Nog niet gezien: de app toont de rondleiding\n            tourSeen: await tour.seen(user.sub),\n            // Waar de praktijk licenties koopt'
+        ],
+        [
+            '    /** In een andere praktijk werken',
+            `    /** De rondleiding is afgerond of overgeslagen: vanaf nu komt ze niet meer vanzelf. */
+    async tourSeen(req: Request, res: Response) {
+        const user = currentUser(req)
+        if (!user) return res.status(401).json({ error: 'not-signed-in' })
+        await tour.markSeen(user.sub)
+        res.json({ status: 'seen' })
+    },
+
+    /** In een andere praktijk werken`
+        ]
+    ])
+
+/** De test van de rondleiding: een volledige aanmelding, met een nagebootste OIDC-server die echt ondertekent. */
+const TOUR_CASES = server => `
+    it('POST /api/auth/tour zonder aanmelding: 401', async () => {
+        const response = await request(${server}).post('/api/auth/tour')
+        expect(response.status).toBe(401)
+        expect(response.body).toEqual({ error: 'not-signed-in' })
+    })
+
+    it('de rondleiding: na de eerste aanmelding nog niet gezien, daarna wel, ook bij een volgende aanmelding', async () => {
+        const sub = \`tour-\${process.pid}-\${Date.now()}\`
+        const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+        const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
+        const nagebootst = globalThis.fetch
+        const signIn = async () => {
+            const login = await request(${server}).get('/api/auth/login')
+            const url = new URL(login.headers.location)
+            const claims = {
+                iss: process.env.OIDC_ISSUER?.replace(/\\/+$/, ''),
+                aud: url.searchParams.get('client_id'),
+                nonce: url.searchParams.get('nonce'),
+                exp: Date.now() / 1000 + 60,
+                sub
+            }
+            const body = \`\${encode({ alg: 'RS256', kid: 'test' })}.\${encode(claims)}\`
+            const idToken = \`\${body}.\${sign('sha256', Buffer.from(body), privateKey).toString('base64url')}\`
+            const answers: Record<string, unknown> = {
+                [DISCOVERY.token_endpoint]: { id_token: idToken },
+                [DISCOVERY.jwks_uri]: { keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'test' }] }
+            }
+            globalThis.fetch = (async (target: string | URL) =>
+                new Response(JSON.stringify(answers[String(target)] ?? DISCOVERY), { status: 200 })) as typeof fetch
+            const state = url.searchParams.get('state')
+            const callback = await request(${server})
+                .get(\`/api/auth/callback?state=\${state}&code=x\`)
+                .set('Cookie', \`app_oidc_state=\${state}\`)
+            expect(callback.status).toBe(302)
+            return /app_session=[^;,]+(?=;)/.exec(String(callback.headers['set-cookie']))![0]
+        }
+        const seen = async (cookie: string) =>
+            (await request(${server}).get('/api/auth/me').set('Cookie', cookie)).body.tourSeen
+        try {
+            const cookie = await signIn()
+            expect(await seen(cookie)).toBe(false)
+            for (let i = 0; i < 2; i++) {
+                const response = await request(${server}).post('/api/auth/tour').set('Cookie', cookie)
+                expect(response.body).toEqual({ status: 'seen' })
+                expect(await seen(cookie)).toBe(true)
+            }
+            expect(await seen(await signIn())).toBe(true)
+        } finally {
+            globalThis.fetch = nagebootst
+            await tour.forget(sub)
+        }
+    })
+`
+
 /** De stap in de backend: de bestanden, de routes, CORS met cookies, en .env. */
 export function oidcBackendStep({ root, framework, oidc, backendPort, database = null }) {
     return {
         seconds: 1,
         title: `Aanmelden via ${oidc.mode === 'pasport' ? 'Pasport' : oidc.issuer}: /api/auth (login, register, callback, logout, me)${database ? ', en één database per praktijk' : ''}`,
         run: async () => {
-            const files = { 'src/auth/oidc.ts': OIDC_TS, ...(database ? tenantFiles(framework) : {}) }
+            const files = { 'src/auth/oidc.ts': database ? oidcWithTour() : OIDC_TS, ...(database ? tenantFiles(framework) : {}) }
             if (framework === 'express') {
-                files['src/routes/auth.ts'] = EXPRESS_AUTH_TS
-                files['test/auth.test.ts'] = authTest('express')
+                files['src/routes/auth.ts'] = database ? EXPRESS_AUTH_TS + "authRouter.post('/tour', auth.tourSeen)\n" : EXPRESS_AUTH_TS
+                files['test/auth.test.ts'] = authTest('express', { tour: !!database })
                 files['src/app.ts'] = patch(path.join(root, 'src/app.ts'), [
                     [
                         "import { healthRouter } from './routes/health.js'",
@@ -640,8 +732,10 @@ export function oidcBackendStep({ root, framework, oidc, backendPort, database =
                     [CORS_FROM, CORS_TO]
                 ])
             } else {
-                files['src/auth/auth.controller.ts'] = NEST_AUTH_TS
-                files['test/auth.e2e-spec.ts'] = authTest('nestjs')
+                files['src/auth/auth.controller.ts'] = database
+                    ? change(NEST_AUTH_TS, [["    @Post('tenant/:id')", "    @Post('tour')\n    tourSeen(@Req() req: Request, @Res() res: Response) {\n        return auth.tourSeen(req, res)\n    }\n\n    @Post('tenant/:id')"]])
+                    : NEST_AUTH_TS
+                files['test/auth.e2e-spec.ts'] = authTest('nestjs', { tour: !!database })
                 files['src/app.module.ts'] = patch(path.join(root, 'src/app.module.ts'), [
                     [
                         "import { AppController } from './app.controller.js'",
