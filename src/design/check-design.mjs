@@ -171,6 +171,19 @@ if (existsSync(FRAME)) {
                 })
 }
 
+// 6. Elke app heeft een rondleiding bij de eerste aanmelding, met een stap voor elke pagina van de zijbalk
+const sources = files(path.join(ROOT, 'src')).filter(file => /\.[jt]sx$/.test(file))
+const uses = tag => sources.some(file => new RegExp(`<${tag}[\\s>]`).test(readFileSync(file, 'utf8')))
+if (uses('AppShell') && !uses('Tour'))
+    report(FRAME, 0, 'geen rondleiding', 'elke app toont bij de eerste aanmelding een rondleiding (Tour uit @/components/ui/tour), over te slaan en opnieuw te starten via het accountmenu')
+const NAV = path.join(ROOT, 'src', 'lib', 'nav.ts')
+if (existsSync(FRAME) && existsSync(NAV) && uses('Tour') && existsSync(messageFile('en'))) {
+    const steps = JSON.parse(readFileSync(messageFile('en'), 'utf8')).app?.tour?.steps ?? {}
+    for (const [, label] of readFileSync(NAV, 'utf8').matchAll(/\blabel:\s*['"]([\w-]+)['"]/g))
+        if (!steps[label]?.title || !steps[label]?.body)
+            report(NAV, 0, `geen stap in de rondleiding: ${label}`, `zet app.tour.steps.${label}.title en .body in messages/ (vier talen)`)
+}
+
 if (!problems.length) {
     if (!HOOK) console.log('check:design: alles volgt het design van ProjectX (DESIGN.md).')
     process.exit(0)

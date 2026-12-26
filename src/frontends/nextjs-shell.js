@@ -9,10 +9,13 @@ import { BACKEND_KEYS, GITHUB_URL } from '../starter.js'
  * Alles in de componenten van ProjectX UI en de tokens, zonder Tailwind-klassen (de app kan ook zonder Tailwind).
  */
 
+import { TOUR_MESSAGES, tourFiles } from './nextjs-tour.js'
+
 /** De teksten van de schil (namespace "app"), in elke taal dezelfde sleutels. */
 export const SHELL_MESSAGES = {
     en: {
         name: 'ProjectX',
+        tour: TOUR_MESSAGES.en,
         nav: { overview: 'Overview' },
         toggleSidebar: 'Collapse or expand the sidebar',
         search: { placeholder: 'Search…', empty: 'Nothing found', pages: 'Pages' },
@@ -45,6 +48,7 @@ export const SHELL_MESSAGES = {
     },
     nl: {
         name: 'ProjectX',
+        tour: TOUR_MESSAGES.nl,
         nav: { overview: 'Overzicht' },
         toggleSidebar: 'Zijbalk in- of uitklappen',
         search: { placeholder: 'Zoeken…', empty: 'Niets gevonden', pages: "Pagina's" },
@@ -77,6 +81,7 @@ export const SHELL_MESSAGES = {
     },
     fr: {
         name: 'ProjectX',
+        tour: TOUR_MESSAGES.fr,
         nav: { overview: 'Aperçu' },
         toggleSidebar: 'Replier ou déplier la barre latérale',
         search: { placeholder: 'Rechercher…', empty: 'Aucun résultat', pages: 'Pages' },
@@ -109,6 +114,7 @@ export const SHELL_MESSAGES = {
     },
     de: {
         name: 'ProjectX',
+        tour: TOUR_MESSAGES.de,
         nav: { overview: 'Übersicht' },
         toggleSidebar: 'Seitenleiste ein- oder ausklappen',
         search: { placeholder: 'Suchen…', empty: 'Nichts gefunden', pages: 'Seiten' },
@@ -144,8 +150,9 @@ export const SHELL_MESSAGES = {
 const NAV_TS = `import type { IconName } from '@/components/ui/icon'
 
 /**
- * De pagina's in de zijbalk. Een nieuwe pagina: een regel hier, met de tekst app.nav.<label> in messages/*.json (in
- * elke taal). De layout zet elke pagina in de schil (AppFrame).
+ * De pagina's in de zijbalk. Een nieuwe pagina: een regel hier, met in messages/*.json (in elke taal) de tekst
+ * app.nav.<label> en haar stap in de rondleiding: app.tour.steps.<label> (title en body). De layout zet elke pagina in
+ * de schil (AppFrame).
  */
 export const APP_NAV: { href: string; icon: IconName; label: string }[] = [
     { href: '/', icon: 'dashboard', label: 'overview' }
@@ -226,6 +233,13 @@ const FRAME_CSS = `/* De schil van de app: alleen tokens (var(--...)), zodat lic
 .iconButton:hover {
     background: var(--surface-3);
     color: var(--text);
+}
+
+/* Het belletje en het account, om ze in de rondleiding uit te lichten */
+.tourSlot {
+    display: flex;
+    align-items: center;
+    flex: none;
 }
 
 /* Het zoekveld: in het midden tussen de titel en het belletje, breed op een groot scherm, een vergrootglas op een gsm */
@@ -502,9 +516,11 @@ import { Icon } from '@/components/ui/icon'
 import { Sidebar, SidebarBrand, SidebarItem, SidebarNav } from '@/components/ui/sidebar'
 import { Link, usePathname } from '@/i18n/navigation'
 import { APP_NAV } from '@/lib/nav'
+import { useTour } from '@/lib/tour'
 import { AccountMenu } from './account-menu'
 __DEMO_IMPORT__import { NotificationBell } from './notification-bell'
 import { SearchField } from './search-field'
+import { FrameTour } from './tour'
 import styles from './app-frame.module.css'
 
 const COLLAPSED_KEY = 'app-sidebar-collapsed'
@@ -525,6 +541,7 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
         localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0')
     }
     const current = APP_NAV.find(item => item.href === pathname) ?? APP_NAV[0]
+    const tour = useTour()
 
     return (
         <AppShell collapsed={collapsed} onCollapsedChange={collapse}>
@@ -552,16 +569,21 @@ export function AppFrame({ children }: { children: React.ReactNode }) {
                         {t('nav.' + current.label)}
                     </span>
                     {/* Het zoekveld in het midden, tussen de titel en het belletje */}
-                    <div className={styles.searchSlot}>
+                    <div className={styles.searchSlot} data-tour='search'>
                         <SearchField />
                     </div>
-                    <NotificationBell />
-                    <AccountMenu />
+                    <div className={styles.tourSlot} data-tour='bell'>
+                        <NotificationBell />
+                    </div>
+                    <div className={styles.tourSlot} data-tour='account'>
+                        <AccountMenu onTour={tour.start} />
+                    </div>
                 </Topbar>
-                <Content>
+                <Content data-tour='page'>
                     __DEMO_BANNER__{children}
                 </Content>
             </AppMain>
+            {tour.open && <FrameTour onClose={tour.close} />}
         </AppShell>
     )
 }
@@ -779,11 +801,21 @@ import styles from './app-frame.module.css'
  * Rechtsboven: Instellingen (thema, stijl en taal). Zonder backend is er (nog) geen aanmelden; voeg je er een toe,
  * zet dan hier wie aangemeld is (naam en e-mail) met afmelden, zoals in Pasport.
  */
-export function AccountMenu() {
+export function AccountMenu({ onTour }: { onTour: () => void }) {
     const t = useTranslations('app')
     const [settingsOpen, setSettingsOpen] = useState(false)
     return (
         <>
+            <button
+                type='button'
+                className={styles.iconButton}
+                aria-label={t('tour.open')}
+                title={t('tour.open')}
+                onClick={onTour}
+                data-testid='tour-open'
+            >
+                <Icon name='info' size={19} />
+            </button>
             <button
                 type='button'
                 className={styles.iconButton}
@@ -832,7 +864,7 @@ const SIGN_OUT = API_URL + '/api/auth/logout'
  * er aangemeld is (GET /api/auth/me): 401 = niet aangemeld (een knop Aanmelden); kent de backend geen aanmelden, dan
  * alleen Instellingen.
  */
-export function AccountMenu() {
+export function AccountMenu({ onTour }: { onTour: () => void }) {
     const t = useTranslations('app')
     const [settingsOpen, setSettingsOpen] = useState(false)
     const [me, setMe] = useState<Me | null>(null)
@@ -861,6 +893,18 @@ export function AccountMenu() {
                     <Button size='sm' asChild data-testid='account-sign-in'>
                         <a href={SIGN_IN}>{t('account.signIn')}</a>
                     </Button>
+                )}
+                {!signedOut && (
+                    <button
+                        type='button'
+                        className={styles.iconButton}
+                        aria-label={t('tour.open')}
+                        title={t('tour.open')}
+                        onClick={onTour}
+                        data-testid='tour-open'
+                    >
+                        <Icon name='info' size={19} />
+                    </button>
                 )}
                 <button
                     type='button'
@@ -908,6 +952,9 @@ export function AccountMenu() {
                         data-testid='account-settings'
                     >
                         {t('settings.open')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem icon={<Icon name='info' />} onClick={onTour} data-testid='tour-open'>
+                        {t('tour.open')}
                     </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem icon={<Icon name='logout' />} destructive asChild data-testid='account-sign-out'>
@@ -1282,6 +1329,7 @@ export function shellFiles({ backend = false } = {}) {
         'src/components/app/search-field.tsx': SEARCH_TSX,
         'src/components/app/account-menu.tsx': accountTsx({ backend }),
         'src/components/app/settings-dialog.tsx': SETTINGS_TSX,
+        ...tourFiles({ backend }),
         'src/app/[locale]/page.tsx': pageTsx({ backend }),
         'src/app/[locale]/page.module.css': PAGE_CSS,
         ...(backend
